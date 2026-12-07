@@ -21,3 +21,9 @@ A production Cloudflare Cron invocation persisted a new STOCKLY HTTP 200 at 01:1
 ## Next phase
 
 Evaluate incident lifecycle and recovery events using the verified monitoring data. Custom domain configuration is scheduled for Phase 4. The release workflow can be enabled for future deploys with repository-scoped credentials documented in DEPLOYMENT.md.
+
+## Phase 2A · implementation branch (not deployed)
+
+Branch phase-2a-incidents adds incident records and timelines, two consecutive unexpected HTTP observations to open an incident, two successful observations to confirm recovery, and an owner-only incidents API and workspace. Transport failures are inconclusive, not confirmed outages. Availability excludes known inconclusive observations, including backfilled retained raw checks; older aggregates without raw history cannot be fully corrected. Incident duration is observational, not exact downtime. The existing daily check ceiling and SSRF policy remain unchanged.
+
+Unit and integration test changes are written but have not been executed. Before release, verify build, tests and browser behavior, review incident behavior on monitor edits and pauses, and ensure the production release script applies migration 0002 exactly once before publishing the worker. Do not run the current release script as-is: it only applies 0001. Production remains Phase 1.

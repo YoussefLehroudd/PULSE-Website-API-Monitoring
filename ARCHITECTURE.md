@@ -21,3 +21,10 @@ Opening and recovery thresholds are configurable per monitor (one to six consecu
 Maintenance targets are a snapshot of selected monitors and group members at scheduling time. All times are UTC instants with local entry/display. The half-open interval [start,end) uses check start time. During maintenance, checks continue, raw samples retain their classifications, and the engine suppresses incident transitions and clears confirmation streaks. Existing incidents remain open. Planned observations contribute neither passes nor failures to availability. Response times remain real measurements during maintenance. Hourly/daily totals retain separate planned and inconclusive counts; historical aggregates preserve their original Phase 2A interpretation.
 
 Group statistics cover 30 UTC calendar days for current members. Detail distributions, nearest-rank p95, min/max/mean and availability strips use up to 100 recent observations; missing response times have no numeric value. Registry lookups run on demand, behind owner authentication, at most once per domain/day and 20 lookups per workspace/day. No additional scheduler is used.
+
+## Phase 3 notifications
+Confirmed transitions persist inbox and unique event/channel outbox entries in the observation batch. Existing cron drains at most two jobs per invocation after monitoring, with lease-based claims, four attempts, one-hour expiry and 90-day terminal history. Channel revisions invalidate queued deliveries after settings changes. Provider calls are separate from monitoring capacity; no new cron or paid queue is required.
+
+### Phase 3D delivery and dashboard
+
+The cron dispatcher claims at most two jobs per pass. A pending job can be claimed once with a conditional update. After a lease expires only email is eligible for replay. Its delivery ID supplies the same Resend idempotency key on every attempt. Telegram leases with unknown outcomes are retired in batches of ten. The overview reads incident counts and project groups in its existing D1 batch.

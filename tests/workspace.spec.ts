@@ -73,3 +73,84 @@ test("mobile project organization and maintenance navigation", async ({
     ),
   ).toBe(true);
 });
+
+test("notification inbox and alert preferences",async({page})=>{
+ await page.goto("/");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByRole("button",{name:"Open notification inbox"}).click();
+ await expect(page.getByRole("region",{name:"Recent notifications"})).toBeVisible();
+ await page.getByRole("link",{name:"View all notifications"}).click();
+ await expect(page.getByRole("heading",{name:"Alert history"})).toBeVisible();
+ await page.getByTitle("Alert Settings",{exact:true}).click();
+ const toggle=page.getByRole("switch",{name:"Incident alerts"});
+ await expect(toggle).toBeChecked();
+ await toggle.uncheck();
+ await page.getByRole("button",{name:"Save preferences"}).click();
+ await expect(page.getByRole("button",{name:"Save preferences"})).toBeDisabled();
+ await page.reload();
+ await expect(toggle).not.toBeChecked();
+ await toggle.check();
+ await page.getByRole("button",{name:"Save preferences"}).click();
+ await expect(page.getByRole("button",{name:"Save preferences"})).toBeDisabled();
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+for(const width of [1440,390])test("channel settings at "+width+"px",async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto("/");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByTitle("Alert Settings",{exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Delivery channels"})).toBeVisible();
+ const form=page.locator("form").filter({has:page.getByRole("heading",{name:"Resend email"})});
+ await form.getByLabel("Enabled").check();
+ await form.getByLabel("New API key").fill("re_browser_fixture_123456");
+ await form.getByLabel("Verified sender email").fill("sender@example.com");
+ await form.getByLabel("Recipient email").fill("owner@example.com");
+ await form.getByRole("button",{name:"Save channel"}).click();
+ await expect(form.getByText("Credentials stored securely.",{exact:false})).toBeVisible();
+ await expect(form.getByLabel("New API key")).toHaveValue("");
+ await page.reload();
+ await expect(form.getByLabel("Enabled")).toBeChecked();
+ await expect(form.getByLabel("New API key")).toHaveValue("");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ page.once("dialog",d=>d.accept());
+ await form.getByRole("button",{name:"Clear credentials"}).click();
+ await expect(form.getByText("Not configured")).toBeVisible();
+});
+
+test("workspace navigation, theme and focus across supported viewports", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/");
+  await page.getByLabel("Show key").click();
+  await expect(page.getByLabel("Owner access key")).toHaveAttribute("type", "text");
+  await page.getByLabel("Hide key").click();
+  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key", "utf8"));
+  await page.getByRole("button", {name:"Open workspace"}).click();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({width, height:850});
+    for (const theme of ["Light theme", "Dark theme"]) {
+      await page.getByRole("button", {name:theme, exact:true}).click();
+      for (const name of ["Overview","Monitors","Incidents","Maintenance","Groups","Activity","Notifications","Alert Settings"]) {
+        await page.getByTitle(name, {exact:true}).click();
+        await expect(page.getByRole("heading", {level:1})).toHaveText(name==="Overview"?"Service overview":name);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] :
+          [...document.querySelectorAll("body *")].filter(el => el.getBoundingClientRect().right > innerWidth + 0.5)
+            .map(el => el.tagName + "." + el.className).slice(0, 8).concat(String(document.documentElement.scrollWidth)));
+        expect(overflow, name+" at "+width).toEqual([]);
+      }
+    }
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", {name:"Delivery channels"})).toBeVisible();
+  await page.getByTitle("Monitors",{exact:true}).click();
+  const trigger = page.getByRole("button",{name:"New monitor"});
+  await trigger.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(errors).toEqual([]);
+});

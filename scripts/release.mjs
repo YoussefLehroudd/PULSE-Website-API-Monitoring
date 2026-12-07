@@ -139,13 +139,82 @@ if (!(await verifyAdvanced())) {
   if (!(await verifyAdvanced()))
     throw Error("Migration 0003 verification failed");
 }
+async function verifyTableDefinitions(version) {
+ const migration = await readFile("migrations/" + version + ".sql", "utf8");
+ const normalize = sql => sql.trim().replace(/\s+/g, " ");
+ for (const statement of migration.split(";")) {
+  const table = /^CREATE TABLE (notification_\w+)/.exec(statement.trim())?.[1];
+  if (!table) continue;
+  const [stored] = await query("SELECT sql FROM sqlite_master WHERE type='table' AND name='" + table + "'");
+  if (!stored || normalize(stored.sql) !== normalize(statement)) throw Error("Unexpected table constraints: " + table);
+ }
+}
+async function verifyUnique(table, expected) {
+ const indexes = await query("PRAGMA index_list(" + table + ")");
+ for (const index of indexes) {
+  if (!index.unique || index.partial || !/^\w+$/.test(index.name)) continue;
+  const cols = await query("PRAGMA index_info(" + index.name + ")");
+  if (JSON.stringify(cols.map(col => col.name)) === JSON.stringify(expected)) return;
+ }
+ throw Error("Missing unique constraint on " + table);
+}
+async function verifyNotifications() {
+ const objects=["notification_events","notification_settings","notifications_recent","notifications_unread"];
+ const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
+ const ledger=(await query("SELECT version FROM pulse_migrations WHERE version=4")).length===1;
+ const parts=objects.map(n=>names.has(n));
+ if(parts.every(Boolean)&&ledger){
+  const required={notification_events:["id","incident","monitor","monitor_name","kind","at","read_at"],notification_settings:["id","enabled","recovery"]};
+  for(const [table,keys] of Object.entries(required)){const actual=await columns(table);if(keys.some(k=>!actual.has(k)))throw Error("Incomplete notification schema");}
+  for(const [index,keys] of [["notifications_recent",["at","id"]],["notifications_unread",["read_at","at"]]]){
+ const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
+ if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect notification index: "+index);
+ }
+ await verifyTableDefinitions("0004");
+ await verifyUnique("notification_events", ["incident","kind","monitor","at"]);
+ if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
+  return true;
+ }
+ if(parts.some(Boolean)||ledger)throw Error("Partial migration 0004; inspect D1 before publishing");
+ return false;
+}
+if(!(await verifyNotifications())){
+ await cf(queryPath,"POST",{sql:await readFile("migrations/0004.sql","utf8")});
+ if(!(await verifyNotifications()))throw Error("Migration 0004 verification failed");
+}
+const deliveryObjects=["notification_channels","notification_deliveries","notification_delivery_due","notification_delivery_recent"];
+async function verifyDelivery(){
+ const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
+ const parts=deliveryObjects.map(n=>names.has(n));
+ const ledger=(await query("SELECT version FROM pulse_migrations WHERE version=5")).length===1;
+ if(parts.every(Boolean)&&ledger){
+ const required={notification_channels:["channel","enabled","cipher","revision"],notification_deliveries:["id","event_id","channel","revision","message","created","due","attempts","status","lease","error","finished"]};
+ for(const [table,keys] of Object.entries(required)){const actual=await columns(table);if(keys.some(k=>!actual.has(k)))throw Error("Incomplete delivery schema: "+table);}
+ for(const [index,keys] of [["notification_delivery_due",["status","due"]],["notification_delivery_recent",["created"]]]){
+ const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
+ if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect delivery index: "+index);
+ }
+ await verifyTableDefinitions("0005");
+ await verifyUnique("notification_deliveries", ["event_id","channel"]);
+ const links = await query("PRAGMA foreign_key_list(notification_deliveries)");
+ if (!links.some(link => link.table === "notification_channels" && link.from === "channel" && link.to === "channel")) throw Error("Missing delivery channel reference");
+ if((await query("SELECT channel FROM notification_channels WHERE channel IN ('email','telegram')")).length!==2)throw Error("Missing notification channel settings");
+ return true;
+ }
+ if(parts.some(Boolean)||ledger)throw Error("Partial migration 0005");
+ return false;
+}
+if(!(await verifyDelivery())){
+ await cf(queryPath,"POST",{sql:await readFile("migrations/0005.sql","utf8")});
+ if(!(await verifyDelivery()))throw Error("Migration 0005 verification failed");
+}
 const secrets = await cf(engine + "/secrets");
 const extraBindings = [];
 if (!secrets.some((s) => s.name === "HEADER_KEY")) {
   if (
     (
       await query(
-        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL LIMIT 1",
+        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL UNION ALL SELECT 1 FROM notification_channels WHERE cipher IS NOT NULL LIMIT 1",
       )
     ).length
   )

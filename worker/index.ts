@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { workspace } from "./workspace";
+import { delivery, processDeliveries } from "./delivery";
+import { notifications } from "./notifications";
 import { validHeaders, seal } from "./headers";
 import { nativeHost } from "./probe";
 import { advanced, config } from "../shared/schema";
@@ -88,6 +90,8 @@ api.post("/api/logout", async (c) => {
   return c.json({ ok: true });
 });
 api.route("/api", workspace);
+api.route("/api", notifications);
+api.route("/api", delivery);
 api.get("/api/overview", async (c) => {
   const days = Number(c.req.query("days") ?? 1);
   if (![1, 7, 30, 90].includes(days))
@@ -98,8 +102,8 @@ api.get("/api/overview", async (c) => {
   const start = (Math.floor(now() / size) - span + 1) * size;
   const rows = await c.env.DB.batch([
     c.env.DB.prepare(
-      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,CASE WHEN status='maintenance' THEN 'pending' ELSE status END status,code,ms,error,group_id,tags,timeout_ms,failures_needed,recoveries_needed,expect_text,json_rule,warning_days,(sealed_headers IS NOT NULL) has_headers, EXISTS(SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=monitors.id AND w.starts<=unixepoch() AND w.ends>unixepoch()) maintenance_active FROM monitors ORDER BY name COLLATE NOCASE",
-    ),
+      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,CASE WHEN status='maintenance' THEN 'pending' ELSE status END status,code,ms,error,group_id,tags,timeout_ms,failures_needed,recoveries_needed,expect_text,json_rule,warning_days,(sealed_headers IS NOT NULL) has_headers, EXISTS(SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=monitors.id AND w.starts<=unixepoch() AND w.ends>unixepoch()) maintenance_active, (SELECT 100.0*SUM(passed)/NULLIF(SUM(total-planned-inconclusive),0) FROM daily WHERE monitor=monitors.id AND day>=?) uptime30 FROM monitors ORDER BY name COLLATE NOCASE",
+    ).bind((Math.floor(now()/86400)-29)*86400),
     c.env.DB.prepare(
       "SELECT " +
         unit +
@@ -113,15 +117,14 @@ api.get("/api/overview", async (c) => {
         unit,
     ).bind(start),
     c.env.DB.prepare(
-      "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC,c.id DESC LIMIT 30",
+      "SELECT c.id,c.monitor,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC,c.id DESC LIMIT 30",
     ),
+    c.env.DB.prepare("SELECT id,name FROM monitor_groups ORDER BY name"),
+    c.env.DB.prepare("SELECT count(*) AS count FROM incidents WHERE resolved IS NULL"),
   ]);
   return c.json({
-    groups: (
-      await c.env.DB.prepare(
-        "SELECT id,name FROM monitor_groups ORDER BY name",
-      ).all()
-    ).results,
+    groups: rows[3].results,
+    activeIncidents: (rows[4].results[0] as { count: number }).count,
     monitors: rows[0].results,
     series: rows[1].results,
     recent: rows[2].results,
@@ -360,6 +363,6 @@ export default {
         event.scheduledTime,
         env.TRUSTED_FETCH_HOSTS,
         env.HEADER_KEY,
-      ),
+      ).then(() => processDeliveries(env).catch(() => { console.error("Notification outbox processing failed"); })),
     ),
 };

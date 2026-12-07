@@ -19,3 +19,8 @@ POST sends an empty body, requires owner acknowledgement on every save and is li
 Registry queries use a fixed Verisign RDAP destination for .com and .net with a bounded payload, no redirects and a daily cache. Registry expiration describes the registered domain, not a subdomain. Certificate expiry and peer certificate dates are unavailable from the current probe API. A verified HTTPS response demonstrates successful TLS at check time.
 
 Favicons are optional and fetched only from native-fetch HTTPS hosts with fresh public DNS checks. Icons have a separate 20-request daily cap, a 32 KiB ceiling, PNG/ICO signature checks, and no forwarded credentials. Missing or unsuitable images fall back to service initials. Browser delivery requires an owner session.
+
+## Notification delivery
+Owner session and origin checks protect channel APIs. AES-GCM credentials use the existing HEADER_KEY with channel-specific associated data; neither token nor destination is returned. Fixed HTTPS provider endpoints reject redirects. Provider errors are sanitized. Resend retries use stable idempotency keys; Telegram retries explicit 429 only and fails closed on uncertain outcomes, including expired leases. In-flight sends cannot be revoked. Each channel has 50 attempts per UTC day; test requests are limited to one per five-minute window.
+
+Provider POST requests use fixed HTTPS endpoints with manual redirect handling. A redirect is terminal and its destination never receives credentials. An ambiguous Telegram outcome is terminal even if more expired leases exist than can be cleaned up in one pass. CI gates release on the full npm audit at high severity, including the local Workers emulator.

@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "vitest run tests/core.test.ts && node --test tests/integration.mjs tests/advanced.mjs tests/migration.mjs",
+    "test": "vitest run tests/core.test.ts && node --test tests/integration.mjs tests/advanced.mjs tests/migration.mjs tests/delivery.mjs",
     "build": "tsc --noEmit && vite build && node scripts/bundle.mjs",
     "e2e": "playwright test"
   },
@@ -40,5 +40,12 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
-  "private": "true"
+  "private": "true",
+  "overrides": {
+    "miniflare": {
+      "sharp": "0.35.6",
+      "undici": "8.14.1",
+      "ws": "8.23.1"
+    }
+  }
 }

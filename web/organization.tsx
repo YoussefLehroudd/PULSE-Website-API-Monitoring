@@ -28,7 +28,7 @@ type WindowRow = {
 };
 export function Groups({ refresh }: { refresh: () => Promise<void> }) {
   const [rows, set] = useState<Group[]>([]),
-    [name, setName] = useState(""),
+    [name, setName] = useState(""), [query, search] = useState(""),
     [id, edit] = useState(""),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
@@ -61,7 +61,7 @@ export function Groups({ refresh }: { refresh: () => Promise<void> }) {
         <h2>
           <Layers size={17} /> Project groups
         </h2>
-        <small>30-day measurements</small>
+        <small>30-day measurements</small>{rows.length>0&&<input aria-label="Find group" placeholder="Find group" value={query} onChange={e=>search(e.target.value)}/>}
       </header>
       <form
         className="inlineForm"
@@ -100,7 +100,7 @@ export function Groups({ refresh }: { refresh: () => Promise<void> }) {
         )}
       </form>
       {error && <p role="alert">{error}</p>}
-      {rows.map((g) => (
+      {rows.filter(g=>g.name.toLowerCase().includes(query.toLowerCase())).map((g) => (
         <button
           className="row"
           key={g.id}
@@ -135,7 +135,7 @@ export function Groups({ refresh }: { refresh: () => Promise<void> }) {
 export function Maintenance({ data }: { data: Overview }) {
   const [rows, set] = useState<WindowRow[]>([]),
     [error, err] = useState(""),
-    [form, show] = useState(false),
+    [form, show] = useState(false), [state, filter] = useState("all"),
     [busy, wait] = useState(false);
   const reload = () => api<WindowRow[]>("maintenance").then(set);
   useEffect(() => {
@@ -149,6 +149,7 @@ export function Maintenance({ data }: { data: Overview }) {
         <h2>
           <CalendarClock size={17} /> Maintenance calendar
         </h2>
+        {rows.length>0&&<select aria-label="Maintenance status" value={state} onChange={e=>filter(e.target.value)}><option value="all">All windows</option>{Array.from(new Set(rows.map(w=>w.state))).map(s=><option key={s}>{s}</option>)}</select>}
         <button onClick={() => show(!form)}>
           {form ? "Cancel" : "Schedule window"}
         </button>
@@ -214,7 +215,7 @@ export function Maintenance({ data }: { data: Overview }) {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-      {rows.map((w) => (
+      {rows.filter(w=>state==="all"||w.state===state).map((w) => (
         <div className="row" key={w.id}>
           <CalendarClock size={16} />
           <div className="grow">

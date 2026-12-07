@@ -43,3 +43,23 @@ Local release verification passed the production build and type check, 33 Vitest
 GitHub Actions run 47840488925 verified and deployed commit e781b41b1f289da5a76b06b58e756b276c5e6a85. Cloudflare Pages reported a successful production deployment at 14:21:56 UTC. D1 contains exactly one migration-3 ledger entry; its foreign-key check returned no violations. The existing single minute cron remains active.
 
 The live owner console passed Chromium navigation at 1400 px (dark) and 390 px (light), opening real monitor history and transport details with no horizontal page overflow or browser runtime errors. Post-release observations at 14:22 UTC returned HTTP 200 for STOCKLY (362 ms) and the portfolio (383 ms). The next planned phase is notifications.
+
+## Phase 3A · implementation branch (not deployed)
+
+Migration 0004 adds a persistent in-app notification inbox and global outage/recovery preferences. New confirmed incident transitions create notifications inside the existing D1 observation batch; historical events are not replayed. Owner-only endpoints list notifications and mark them read. Retention is 90 days with bounded cleanup. External providers, UI and delivery retries are not included in this increment. CI verification and deployment remain pending.
+
+Phase 3B adds the authenticated inbox, navigation bell, unread indicator, alert history filters, and persistent global outage/recovery switches. Browser coverage is written but has not run. Email and Telegram delivery are not yet implemented.
+
+## Phase 3C · implementation branch (not deployed)
+
+Adds Resend and Telegram channel settings, write-only AES-GCM credentials using the existing header encryption binding with separate associated data, atomic incident outbox creation, channel revision cancellation, delivery history, queued tests, four-attempt retry limit, 50 provider attempts per channel/day and two jobs per existing cron invocation. Resend uses stable idempotency keys; ambiguous Telegram transport outcomes are not retried because Telegram has no idempotency key. Migration 0005 is additive. No production provider credentials are configured by this change. CI verification is required before release.
+
+## Phase 3D · verification fixes (not deployed)
+
+Run 47852158892 failed on TS2339 before tests. Corrected D1 count typing; Telegram retries only explicit HTTP 429, never ambiguous 5xx or transport outcomes. Added mocked delivery regression and desktop/mobile channel tests, strengthened migration checks. Original npm ci reported four high-severity advisories; audit details are collected in CI for review, not automatically force-upgraded. Release remains gated on verification.
+
+### Phase 3D release candidate
+
+Reproduced the zero-call provider failure in workerd. Manual redirect handling restores calls to both mocks. Added a concurrent scheduler regression for ambiguous Telegram leases, strengthened migration verification and made the dependency audit a release gate. Updated the Miniflare dependency overrides for sharp, undici and ws. The application shell, sign-in, channel forms and mobile layouts share revised surfaces and focus states. Alert Settings now resolves its encoded URL fragment on navigation and reload. Live external sends require owner-configured destinations.
+
+The release candidate also adds 30-day service availability from indexed aggregates, recent observation strips, group search and maintenance filtering. Isolated verification passed 33 unit cases, six integration and migration cases, and six Chromium scenarios. The browser matrix covers eight routes at 1440, 1024, 768, 390 and 320 px in both themes.

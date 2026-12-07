@@ -118,11 +118,27 @@ api.get("/api/overview", async (c) => {
     recent: rows[2].results,
   });
 });
+// Owner-only routes: registered after the session middleware.
+api.get("/api/incidents", async (c) => {
+  const state = c.req.query("state") ?? "all";
+  if (!["all","active","resolved"].includes(state)) return c.json({error:"Invalid incident state"},400);
+  const filter = state === "active" ? " WHERE i.resolved IS NULL" : state === "resolved" ? " WHERE i.resolved IS NOT NULL" : "";
+  const result = await c.env.DB.prepare("SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor"+filter+" ORDER BY i.detected DESC,i.id DESC LIMIT 100").all();
+  return c.json(result.results);
+});
+api.get("/api/incidents/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isSafeInteger(id) || id < 1) return c.json({error:"Invalid incident ID"},400);
+  const incident = await c.env.DB.prepare("SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=?").bind(id).first();
+  if (!incident) return c.json({error:"Incident missing"},404);
+  const events = await c.env.DB.prepare("SELECT id,at,kind,detail FROM incident_events WHERE incident=? ORDER BY at,id LIMIT 200").bind(id).all();
+  return c.json({incident,events:events.results});
+});
 api.get("/api/monitors/:id/history", async (c) =>
   c.json(
     (
       await c.env.DB.prepare(
-        "SELECT id,at,ok,ms,code,error FROM checks WHERE monitor=? ORDER BY at DESC LIMIT 100",
+        "SELECT id,at,ok,ms,code,error,classification FROM checks WHERE monitor=? ORDER BY at DESC LIMIT 100",
       )
         .bind(c.req.param("id"))
         .all()
@@ -165,7 +181,7 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
       cap
     : "UPDATE monitors SET " +
       columns.map((k) => k + "=?").join(",") +
-      ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0 WHERE id=? AND " +
+      ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0,confirmed_failures=0,confirmed_failure_at=NULL WHERE id=? AND " +
       cap;
   const args = post ? [id, now(), ...values] : [...values, now(), id];
   const result = await db.batch([

@@ -32,10 +32,14 @@ Unit and integration test changes are written but have not been executed. Before
 
 The branch now includes schema preflight and migration 0002 application in scripts/release.mjs. It refuses partially migrated schemas. Monitor editing is blocked during an open incident; pause/resume resets confirmation counters without resolving the incident. Release script and these changes still require integration testing. Run the existing Verify and release workflow on phase-2a-incidents with publish disabled. Do not publish until verification and migration review pass. No production changes have been made.
 
-## Phase 2B release candidate
+## Phase 2B · deployed 2026-12-07
 
 Phase 2A was deployed from 2012045c4752f925ae17307d740c50c0f42b0b52 in successful Actions run 47733411109. That deployment supersedes the historical branch notes above.
 
-Phase 2B adds bounded text/JSON assertions, encrypted write-only headers, opt-in restricted POST, timeouts and incident thresholds, project groups/tags, bulk pause/resume, measured latency distributions, per-service incident history, maintenance windows and registry expiration evidence. The existing scheduler and both daily monitoring limits remain in force. See ARCHITECTURE.md and SECURITY.md for exclusions, transport limitations and sampling semantics. Production validation follows the verified workflow release.
+Phase 2B adds bounded text/JSON assertions, encrypted write-only headers, opt-in restricted POST, timeouts and incident thresholds, project groups/tags, bulk pause/resume, measured latency distributions, per-service incident history, maintenance windows and registry expiration evidence. The existing scheduler and both daily monitoring limits remain in force. See ARCHITECTURE.md and SECURITY.md for exclusions, transport limitations and sampling semantics. Production deployment and verification are recorded below.
 
 Local release verification passed the production build and type check, 33 Vitest cases, isolated Worker/D1 regression and advanced feature suites, a populated Phase 2A migration fixture, and desktop/mobile Playwright workflows. Tests exercised credential write-only behavior, POST consent, response assertions, timeouts, maintenance exclusions, RDAP fixtures and quota enforcement.
+
+GitHub Actions run 47840488925 verified and deployed commit e781b41b1f289da5a76b06b58e756b276c5e6a85. Cloudflare Pages reported a successful production deployment at 14:21:56 UTC. D1 contains exactly one migration-3 ledger entry; its foreign-key check returned no violations. The existing single minute cron remains active.
+
+The live owner console passed Chromium navigation at 1400 px (dark) and 390 px (light), opening real monitor history and transport details with no horizontal page overflow or browser runtime errors. Post-release observations at 14:22 UTC returned HTTP 200 for STOCKLY (362 ms) and the portfolio (383 ms). The next planned phase is notifications.

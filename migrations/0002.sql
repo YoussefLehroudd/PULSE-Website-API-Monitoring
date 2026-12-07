@@ -21,3 +21,8 @@ CREATE INDEX IF NOT EXISTS incident_events_history ON incident_events(incident,a
 ALTER TABLE monitors ADD COLUMN confirmed_failure_at INTEGER;
 ALTER TABLE monitors ADD COLUMN confirmed_failures INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE checks ADD COLUMN classification TEXT NOT NULL DEFAULT 'legacy';
+ALTER TABLE hourly ADD COLUMN inconclusive INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE daily ADD COLUMN inconclusive INTEGER NOT NULL DEFAULT 0;
+UPDATE hourly SET inconclusive = (SELECT COUNT(*) FROM checks c WHERE c.monitor=hourly.monitor AND c.at>=hourly.hour AND c.at<hourly.hour+3600 AND c.ok=0 AND c.code IS NULL);
+UPDATE daily SET inconclusive = (SELECT COUNT(*) FROM checks c WHERE c.monitor=daily.monitor AND c.at>=daily.day AND c.at<daily.day+86400 AND c.ok=0 AND c.code IS NULL);
+UPDATE checks SET classification=CASE WHEN ok=1 THEN 'pass' WHEN code IS NULL THEN 'unknown' ELSE 'http_failure' END WHERE classification='legacy';

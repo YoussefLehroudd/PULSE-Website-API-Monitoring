@@ -53,3 +53,20 @@ describe("IPv6 destinations", () => {
   it("permits public global unicast", () =>
     expect(publicV6("2606:4700:4700::1111")).toBe(true));
 });
+
+import { classify, transition } from "../worker/incidents";
+describe("incident observation classification", () => {
+  const initial = {slow:1500, confirmed_failures:0, confirmed_failure_at:null};
+  const failed = {ok:false,code:503,ms:100};
+  it("requires two consecutive HTTP failures", () => {
+    expect(transition(failed,initial,100)).toMatchObject({status:"verifying",first:100,failures:1});
+    expect(transition(failed,{...initial,confirmed_failures:1,confirmed_failure_at:100},160)).toMatchObject({status:"down",first:100,failures:2});
+  });
+  it("does not treat transport errors as confirmed downtime", () => {
+    expect(transition({ok:false,code:null,ms:null},{...initial,confirmed_failures:1,confirmed_failure_at:100},160)).toMatchObject({status:"unknown",failures:0,first:null});
+  });
+  it("classifies expected HTTP responses as passed", () => {
+    expect(classify({ok:true,code:503})).toBe("pass");
+    expect(transition({ok:true,code:200,ms:2000},initial,100).status).toBe("degraded");
+  });
+});

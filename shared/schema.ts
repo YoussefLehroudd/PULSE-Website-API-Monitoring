@@ -74,6 +74,7 @@ export const advanced = z.object({
 export type Settings = z.infer<typeof config> &
   Partial<z.infer<typeof advanced>>;
 export type Monitor = Settings & {
+  uptime30?: number | null;
   has_headers?: number;
   maintenance_active?: number;
   id: string;
@@ -94,6 +95,7 @@ export type Bucket = {
   measured: number;
 };
 export type Check = {
+  monitor?: string;
   id: number;
   name: string;
   classification?: string;

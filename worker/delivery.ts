@@ -27,7 +27,7 @@ delivery.put("/notification-channels/:channel",async c=>{
   cipher=await seal(channel==="email"?{token:v.token,from:v.from,to:v.to}:{token:v.token,chat:v.chat},c.env.HEADER_KEY,"notification",channel);
  }
  if(d.enabled&&!cipher)return c.json({error:"Configure credentials first"},400);
- const changed=await db.prepare("UPDATE notification_channels SET enabled=?,cipher=?,revision=revision+1 WHERE channel=? AND revision=?").bind(+d.enabled,cipher,channel,old.revision).run();
+ const [changed]=await db.batch([db.prepare("UPDATE notification_channels SET enabled=?,cipher=?,revision=revision+1 WHERE channel=? AND revision=?").bind(+d.enabled,cipher,channel,old.revision),db.prepare("INSERT INTO audit(at,action,target) SELECT unixepoch(),'notification_channel_update',? WHERE changes()=1").bind(channel)]);
  if(!changed.meta.changes)return c.json({error:"Settings changed; refresh"},409);
  return c.json({ok:true});
 });

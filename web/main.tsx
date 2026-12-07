@@ -931,7 +931,8 @@ function App() {
           {page === "Overview" && (
             <>
               <div className="period">
-                <h2>Workspace health</h2>
+                <div className="healthTitle"><h2>Workspace health</h2>
+                  <span className="healthState">{data.activeIncidents ? data.activeIncidents+" active incident"+(data.activeIncidents===1?"":"s") : active.length && active.every(m=>m.status==="online"&&!m.maintenance_active) ? "All services operational" : active.length ? "Monitoring "+active.length+" active services" : "Awaiting active services"}</span></div>
                 <select
                   aria-label="Date range"
                   value={days}
@@ -1164,6 +1165,8 @@ function App() {
                         {m.tags ? " · " + m.tags : ""}
                       </small>
                     </div>
+                    <div className="rowHistory" aria-label="Recent observations">{data.recent.filter(r=>r.monitor===m.id).slice(0,12).reverse().map(r=><i key={r.id} title={stamp(r.at)+" · "+(r.maintenance?"Maintenance":r.classification??"Unknown")} data-outcome={r.maintenance||r.classification==="unknown"?"unknown":r.ok?"pass":"fail"}/>)}</div>
+                    <span className="rowUptime" title="30-day conclusive availability">{m.uptime30==null?"—":m.uptime30.toFixed(2)+"%"}<small>30-day uptime</small></span>
                     {badge(m)}
                     <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
                     <ChevronRight size={15} />

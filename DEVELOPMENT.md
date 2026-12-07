@@ -61,3 +61,5 @@ Run 47852158892 failed on TS2339 before tests. Corrected D1 count typing; Telegr
 ### Phase 3D release candidate
 
 Reproduced the zero-call provider failure in workerd. Manual redirect handling restores calls to both mocks. Added a concurrent scheduler regression for ambiguous Telegram leases, strengthened migration verification and made the dependency audit a release gate. Updated the Miniflare dependency overrides for sharp, undici and ws. The application shell, sign-in, channel forms and mobile layouts share revised surfaces and focus states. Alert Settings now resolves its encoded URL fragment on navigation and reload. Live external sends require owner-configured destinations.
+
+The release candidate also adds 30-day service availability from indexed aggregates, recent observation strips, group search and maintenance filtering. Isolated verification passed 33 unit cases, six integration and migration cases, and six Chromium scenarios. The browser matrix covers eight routes at 1440, 1024, 768, 390 and 320 px in both themes.

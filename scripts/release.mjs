@@ -139,6 +139,16 @@ if (!(await verifyAdvanced())) {
   if (!(await verifyAdvanced()))
     throw Error("Migration 0003 verification failed");
 }
+async function verifyTableDefinitions(version) {
+ const migration = await readFile("migrations/" + version + ".sql", "utf8");
+ const normalize = sql => sql.trim().replace(/\s+/g, " ");
+ for (const statement of migration.split(";")) {
+  const table = /^CREATE TABLE (notification_\w+)/.exec(statement.trim())?.[1];
+  if (!table) continue;
+  const [stored] = await query("SELECT sql FROM sqlite_master WHERE type='table' AND name='" + table + "'");
+  if (!stored || normalize(stored.sql) !== normalize(statement)) throw Error("Unexpected table constraints: " + table);
+ }
+}
 async function verifyUnique(table, expected) {
  const indexes = await query("PRAGMA index_list(" + table + ")");
  for (const index of indexes) {
@@ -160,6 +170,7 @@ async function verifyNotifications() {
  const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
  if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect notification index: "+index);
  }
+ await verifyTableDefinitions("0004");
  await verifyUnique("notification_events", ["incident","kind","monitor","at"]);
  if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
   return true;
@@ -183,6 +194,7 @@ async function verifyDelivery(){
  const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
  if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect delivery index: "+index);
  }
+ await verifyTableDefinitions("0005");
  await verifyUnique("notification_deliveries", ["event_id","channel"]);
  const links = await query("PRAGMA foreign_key_list(notification_deliveries)");
  if (!links.some(link => link.table === "notification_channels" && link.from === "channel" && link.to === "channel")) throw Error("Missing delivery channel reference");
@@ -202,7 +214,7 @@ if (!secrets.some((s) => s.name === "HEADER_KEY")) {
   if (
     (
       await query(
-        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL LIMIT 1",
+        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL UNION ALL SELECT 1 FROM notification_channels WHERE cipher IS NOT NULL LIMIT 1",
       )
     ).length
   )

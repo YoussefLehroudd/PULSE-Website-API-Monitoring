@@ -804,3 +804,10 @@ dialog::backdrop {background:#080d10b8}
 .timelineEvent{position:relative;border-bottom:0;padding-block:10px}
 .timelineEvent svg{background:var(--panel);color:var(--accent);z-index:1}
 .timelineEvent:not(:last-child)::after{content:"";position:absolute;width:1px;top:50%;bottom:-50%;left:25px;background:var(--border)}
+.healthTitle{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.healthState{border-left:1px solid var(--border);padding-left:10px;color:var(--muted);font-size:12px}
+.rowUptime{font:600 12px system-ui;text-align:right;margin-inline:8px}.rowUptime small{font-size:10px;font-weight:400}
+.rowHistory{display:flex;justify-content:flex-end;gap:2px;align-items:center}.rowHistory i{width:4px;height:16px;background:var(--border);border-radius:1px}
+.rowHistory [data-outcome="pass"]{background:var(--accent)}.rowHistory [data-outcome="fail"]{background:#ce6871}
+@media(max-width:720px){.rowHistory{display:none}.rowUptime{margin-inline:2px}}
+@media(max-width:500px){.rowUptime{display:none}.healthTitle{display:grid;gap:1px}.healthState{border:0;padding:0;font-size:11px}}

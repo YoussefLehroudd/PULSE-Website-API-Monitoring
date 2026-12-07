@@ -6,6 +6,7 @@ test("owner-only encrypted channel settings, bounded queue and mocked provider o
  const {mf,db,key}=await harness({outboundService:async req=>{
  const u=new URL(req.url);calls.push({host:u.hostname,id:req.headers.get("Idempotency-Key"),body:await req.json()});
  const status=u.hostname==="api.resend.com"?emailStatus:telegramStatus;
+ if(status===307)return Response.redirect("https://redirect.invalid/fixture",307);
  return Response.json({ok:status===200},{status});
  }});
  let cookie="";
@@ -37,5 +38,15 @@ test("owner-only encrypted channel settings, bounded queue and mocked provider o
  await Promise.all([tick(),tick()]);
  assert.equal(calls.length,3);
  assert.equal((await db.prepare("SELECT count(*) n FROM notification_deliveries WHERE id LIKE 'expired-%' AND status='failed'").first()).n,15);
+ telegramStatus=429;
+ await db.prepare("INSERT INTO notification_deliveries(id,channel,revision,message,created,due) SELECT 'limited',channel,revision,'fixture',unixepoch(),0 FROM notification_channels WHERE channel='telegram'").run();
+ await tick();
+ const limited=await db.prepare("SELECT status,attempts,due-created AS delay FROM notification_deliveries WHERE id='limited'").first();
+ assert.equal(limited.status,"pending");assert.equal(limited.attempts,1);assert.ok(limited.delay>=60);
+ telegramStatus=307;
+ await db.prepare("UPDATE notification_deliveries SET due=0 WHERE id='limited'").run();
+ await tick();
+ assert.equal((await db.prepare("SELECT status FROM notification_deliveries WHERE id='limited'").first()).status,"failed");
+ assert.ok(calls.every(c=>["api.telegram.org","api.resend.com"].includes(c.host)));
  }finally{await mf.dispose();}
 });

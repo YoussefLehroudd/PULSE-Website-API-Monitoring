@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { workspace } from "./workspace";
+import { delivery, processDeliveries } from "./delivery";
 import { notifications } from "./notifications";
 import { validHeaders, seal } from "./headers";
 import { nativeHost } from "./probe";
@@ -90,6 +91,7 @@ api.post("/api/logout", async (c) => {
 });
 api.route("/api", workspace);
 api.route("/api", notifications);
+api.route("/api", delivery);
 api.get("/api/overview", async (c) => {
   const days = Number(c.req.query("days") ?? 1);
   if (![1, 7, 30, 90].includes(days))
@@ -362,6 +364,6 @@ export default {
         event.scheduledTime,
         env.TRUSTED_FETCH_HOSTS,
         env.HEADER_KEY,
-      ),
+      ).then(() => processDeliveries(env)),
     ),
 };

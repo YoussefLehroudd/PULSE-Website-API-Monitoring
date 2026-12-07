@@ -157,6 +157,19 @@ if(!(await verifyNotifications())){
  await cf(queryPath,"POST",{sql:await readFile("migrations/0004.sql","utf8")});
  if(!(await verifyNotifications()))throw Error("Migration 0004 verification failed");
 }
+const deliveryObjects=["notification_channels","notification_deliveries","notification_delivery_due","notification_delivery_recent"];
+async function verifyDelivery(){
+ const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
+ const parts=deliveryObjects.map(n=>names.has(n));
+ const ledger=(await query("SELECT version FROM pulse_migrations WHERE version=5")).length===1;
+ if(parts.every(Boolean)&&ledger)return true;
+ if(parts.some(Boolean)||ledger)throw Error("Partial migration 0005");
+ return false;
+}
+if(!(await verifyDelivery())){
+ await cf(queryPath,"POST",{sql:await readFile("migrations/0005.sql","utf8")});
+ if(!(await verifyDelivery()))throw Error("Migration 0005 verification failed");
+}
 const secrets = await cf(engine + "/secrets");
 const extraBindings = [];
 if (!secrets.some((s) => s.name === "HEADER_KEY")) {

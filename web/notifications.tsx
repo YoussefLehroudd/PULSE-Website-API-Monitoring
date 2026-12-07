@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, Check, CheckCircle2, AlertCircle, RefreshCw, Settings2, X } from "lucide-react";
+import { ChannelSettings } from "./channel-settings";
 import { api } from "./api";
 
 type Notice = { id:number; incident:number; monitor:string; monitor_name:string; kind:"opened"|"resolved"; at:number; read_at:number|null };
@@ -59,10 +60,10 @@ export function AlertSettings({state}:{state:InboxState}){
  const settings=state.inbox?.settings;
  const [enabled,setEnabled]=useState(true),[recovery,setRecovery]=useState(true);
  useEffect(()=>{if(settings){setEnabled(!!settings.enabled);setRecovery(!!settings.recovery);}},[settings?.enabled,settings?.recovery]);
- return <section className="panel"><header><h2><Settings2 size={17}/> Notification preferences</h2><span className={"badge "+(settings?.enabled?"online":"paused")}>{settings?settings.enabled?"Enabled":"Disabled":"Loading"}</span></header>
+ return <><section className="panel"><header><h2><Settings2 size={17}/> Notification preferences</h2><span className={"badge "+(settings?.enabled?"online":"paused")}>{settings?settings.enabled?"Enabled":"Disabled":"Loading"}</span></header>
  <form className="noticeSettings" onSubmit={e=>{e.preventDefault();void state.change("notification-settings","PUT",{enabled,recovery});}}>
  <label className="noticeToggle"><div><b>Incident alerts</b><small>Record alerts for newly confirmed service outages.</small></div><input type="checkbox" role="switch" aria-label="Incident alerts" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
  <label className="noticeToggle"><div><b>Recovery alerts</b><small>Notify when a confirmed incident resolves.</small></div><input type="checkbox" role="switch" aria-label="Recovery alerts" checked={recovery} disabled={!enabled} onChange={e=>setRecovery(e.target.checked)}/></label>
  {state.error&&<p role="alert">{state.error}</p>}
- <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}>Save preferences</button></form></section>;
+ <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}>Save preferences</button></form></section><ChannelSettings/></>;
 }

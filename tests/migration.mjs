@@ -42,3 +42,12 @@ test("0004 adds notifications without backfilling historical incidents",()=>{
  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
  }finally{db.close();}
 });
+
+test("0005 outbox deduplicates incident channel and starts disabled",()=>{
+ const db=new DatabaseSync(":memory:");try{for(const n of ["0001","0002","0003","0004","0005"])db.exec(readFileSync("migrations/"+n+".sql","utf8"));
+ assert.equal(db.prepare("SELECT count(*) n FROM notification_channels WHERE enabled=0").get().n,2);
+ db.exec("INSERT INTO notification_deliveries(id,event_id,channel,revision,message,created,due) VALUES('a',1,'email',0,'test',1,1)");
+ assert.throws(()=>db.exec("INSERT INTO notification_deliveries(id,event_id,channel,revision,message,created,due) VALUES('b',1,'email',0,'test',1,1)"));
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
+ }finally{db.close();}
+});

@@ -49,3 +49,7 @@ The live owner console passed Chromium navigation at 1400 px (dark) and 390 px (
 Migration 0004 adds a persistent in-app notification inbox and global outage/recovery preferences. New confirmed incident transitions create notifications inside the existing D1 observation batch; historical events are not replayed. Owner-only endpoints list notifications and mark them read. Retention is 90 days with bounded cleanup. External providers, UI and delivery retries are not included in this increment. CI verification and deployment remain pending.
 
 Phase 3B adds the authenticated inbox, navigation bell, unread indicator, alert history filters, and persistent global outage/recovery switches. Browser coverage is written but has not run. Email and Telegram delivery are not yet implemented.
+
+## Phase 3C · implementation branch (not deployed)
+
+Adds Resend and Telegram channel settings, write-only AES-GCM credentials using the existing header encryption binding with separate associated data, atomic incident outbox creation, channel revision cancellation, delivery history, queued tests, four-attempt retry limit, 50 provider attempts per channel/day and two jobs per existing cron invocation. Resend uses stable idempotency keys; ambiguous Telegram transport outcomes are not retried because Telegram has no idempotency key. Migration 0005 is additive. No production provider credentials are configured by this change. CI verification is required before release.

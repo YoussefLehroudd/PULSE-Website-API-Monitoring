@@ -1,4 +1,5 @@
 import { probe } from "./probe";
+import { transition } from "./incidents";
 import type { Monitor } from "../shared/schema";
 export type Env = {
   DB: D1Database;
@@ -33,7 +34,7 @@ export async function run(
       "UPDATE monitors SET lease=?,lease_until=? WHERE id=? AND paused=0 AND lease_until<=? AND (? OR due<=?) AND (checked IS NULL OR checked<=?) RETURNING *",
     )
     .bind(token, at + 40, id, at, +manual, at, at - 15)
-    .first<Monitor & { failures: number }>();
+    .first<Monitor & { failures: number; confirmed_failures: number; confirmed_failure_at: number | null }>();
   if (!m) return false;
   const day = Math.floor(at / 86400) * 86400;
   if (!(await reserve(db, "checks:" + day, 3600, day + 86400))) {
@@ -46,13 +47,10 @@ export async function run(
     return false;
   }
   const r = await probe(m, trustedHosts);
-  const status = r.ok
-    ? r.ms !== null && r.ms > m.slow
-      ? "degraded"
-      : "online"
-    : m.failures >= 1
-      ? "down"
-      : "verifying";
+  const next = transition(r, m, at);
+  const active = await db.prepare("SELECT id,recovery_count FROM incidents WHERE monitor=? AND resolved IS NULL").bind(id).first<{id:number; recovery_count:number}>();
+  const recovering = !!active && r.ok && active.recovery_count === 0;
+  const status = recovering ? "recovering" : active && !r.ok && next.classification === "http_failure" ? "down" : next.status;
   const stmt = (sql: string, ...args: unknown[]) =>
     db.prepare(sql).bind(...args);
   const guard = " FROM monitors WHERE id=? AND lease=?";
@@ -75,28 +73,46 @@ export async function run(
       token,
     );
   });
+  const incidentWrites: D1PreparedStatement[] = [];
+  if (!active && next.status === "down") {
+    incidentWrites.push(
+      stmt("INSERT INTO incidents(monitor,started,detected,reason) SELECT id,?,?,?" + guard + " ON CONFLICT DO NOTHING", next.first, at, r.error ?? "Unexpected HTTP status", id, token),
+      stmt("INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,'opened',i.reason FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE m.id=? AND m.lease=? AND i.resolved IS NULL AND i.detected=? AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident=i.id AND e.kind='opened')", at,id,token,at),
+    );
+  } else if (active && (r.ok || active.recovery_count > 0)) {
+    const resolved = r.ok && active.recovery_count >= 1;
+    const kind = resolved ? "resolved" : r.ok ? "recovering" : "recovery_reset";
+    incidentWrites.push(
+      stmt("INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=? AND i.resolved IS NULL AND m.id=? AND m.lease=?",at,kind,r.error,active.id,id,token),
+      stmt("UPDATE incidents SET recovery_count=?,resolved=? WHERE id=? AND resolved IS NULL AND EXISTS (SELECT 1 FROM monitors WHERE id=? AND lease=?)",r.ok ? active.recovery_count+1 : 0,resolved ? at : null,active.id,id,token),
+    );
+  }
   await db.batch([
     stmt(
-      "INSERT INTO checks(monitor,at,ok,ms,code,error) SELECT id,?,?,?,?,?" +
+      "INSERT INTO checks(monitor,at,ok,ms,code,error,classification) SELECT id,?,?,?,?,?,?" +
         guard,
       at,
       +r.ok,
       r.ms,
       r.code,
       r.error,
+      next.classification,
       id,
       token,
     ),
     ...aggregates,
+    ...incidentWrites,
     stmt(
-      "UPDATE monitors SET checked=?,due=?,lease=NULL,lease_until=0,status=?,code=?,ms=?,error=?,failures=? WHERE id=? AND lease=?",
+      "UPDATE monitors SET checked=?,due=?,lease=NULL,lease_until=0,status=?,code=?,ms=?,error=?,failures=?,confirmed_failures=?,confirmed_failure_at=? WHERE id=? AND lease=?",
       at,
-      at + (status === "verifying" ? 60 : m.interval * 60),
+      at + (["verifying","recovering"].includes(status) ? 60 : m.interval * 60),
       status,
       r.code,
       r.ms,
       r.error,
       r.ok ? 0 : m.failures + 1,
+      next.failures,
+      next.first,
       id,
       token,
     ),

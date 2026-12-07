@@ -16,6 +16,8 @@ Built the owner console, CRUD, manual execution, a shared scheduled engine, retr
 
 Repository YoussefLehroudd/PULSE-Website-API-Monitoring. Pages project pulse, Worker pulse-monitoring-engine, D1 pulse-db. Production URL https://pulse-8nd.pages.dev. The Cloudflare account owner verified Workers Free. Build and TypeScript checks passed. Thirty Vitest cases, one workerd/D1 integration scenario and one Playwright Chromium workflow passed. Browser coverage exercised owner sign-in, monitor creation, manual execution, pause, delete and mobile navigation against an isolated D1 database. Production accepted owner login and monitor creation, rejected anonymous API access and returned real HTTP 200 observations from both monitored services.
 
+A production Cloudflare Cron invocation persisted a new STOCKLY HTTP 200 at 01:15:45 UTC (968 ms) after the earlier manual check. The live desktop console displayed both real services; the 390 px mobile view passed the horizontal-overflow check. The integration suite also exercised private DNS refusal, the hard daily throttle and admission control.
+
 ## Next phase
 
 Evaluate incident lifecycle and recovery events using the verified monitoring data. Custom domain configuration is scheduled for Phase 4. The release workflow can be enabled for future deploys with repository-scoped credentials documented in DEPLOYMENT.md.

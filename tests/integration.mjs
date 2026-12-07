@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "./harness.mjs";
 test("authenticated CRUD, leases, scheduling, verification and durable rollups", async () => {
+  let dnsAddress = "93.184.216.34";
   let status = 200,
     attempts = 0;
   const { mf, db, key } = await harness({
@@ -12,7 +13,7 @@ test("authenticated CRUD, leases, scheduling, verification and durable rollups",
           Status: 0,
           Answer:
             u.searchParams.get("type") === "A"
-              ? [{ type: 1, data: "93.184.216.34" }]
+              ? [{ type: 1, data: dnsAddress }]
               : [],
         });
       attempts++;
@@ -95,6 +96,41 @@ test("authenticated CRUD, leases, scheduling, verification and durable rollups",
       200,
     );
     assert.equal((await request(path, "PATCH", { paused: false })).status, 200);
+    // Reject the unsafe DNS answer before contacting the monitored host.
+    dnsAddress = "10.0.0.4";
+    const before = attempts;
+    await tick();
+    assert.equal(attempts, before);
+    assert.equal(
+      (
+        await db
+          .prepare("SELECT error FROM monitors WHERE id=?")
+          .bind(id)
+          .first()
+      ).error,
+      "No permitted public address",
+    );
+    // Both automatic and manual checks use the same daily capacity reservation.
+    await db
+      .prepare("UPDATE counters SET count=3600 WHERE key LIKE 'checks:%'")
+      .run();
+    await tick();
+    const deferred = await db
+      .prepare("SELECT due,lease FROM monitors WHERE id=?")
+      .bind(id)
+      .first();
+    assert.equal(deferred.due, (Math.floor(Date.now() / 86400000) + 1) * 86400);
+    assert.equal(deferred.lease, null);
+    assert.equal(attempts, before);
+    const firstFast = await request("monitors", "POST", {
+      ...settings,
+      interval: 1,
+    });
+    assert.equal(firstFast.status, 201);
+    assert.equal(
+      (await request("monitors", "POST", { ...settings, interval: 1 })).status,
+      409,
+    );
     assert.equal((await request(path, "DELETE")).status, 200);
     assert.equal(
       (await db.prepare("SELECT COUNT(*) n FROM checks").first()).n,

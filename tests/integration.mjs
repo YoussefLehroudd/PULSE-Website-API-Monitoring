@@ -120,6 +120,11 @@ test("authenticated CRUD, leases, scheduling, verification and durable rollups",
       ).error,
       "No permitted public address",
     );
+    const afterUnknown = await (await request("overview?days=90")).json();
+    assert.equal(afterUnknown.series[0].total, 6);
+    assert.equal(afterUnknown.series[0].inconclusive, 1);
+    assert.equal(afterUnknown.monitors[0].status, "unknown");
+    assert.equal((await (await request("incidents?state=active")).json()).length,0);
     // Both automatic and manual checks use the same daily capacity reservation.
     await db
       .prepare("UPDATE counters SET count=3600 WHERE key LIKE 'checks:%'")

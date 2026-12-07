@@ -99,7 +99,7 @@ api.get("/api/overview", async (c) => {
     c.env.DB.prepare(
       "SELECT " +
         unit +
-        " AS at,SUM(total) total,SUM(passed) passed,SUM(latency) latency,SUM(measured) measured FROM " +
+        " AS at,SUM(total-inconclusive) total,SUM(inconclusive) inconclusive,SUM(passed) passed,SUM(latency) latency,SUM(measured) measured FROM " +
         (days === 1 ? "hourly" : "daily") +
         " WHERE " +
         unit +
@@ -109,7 +109,7 @@ api.get("/api/overview", async (c) => {
         unit,
     ).bind(start),
     c.env.DB.prepare(
-      "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC LIMIT 30",
+      "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC LIMIT 30",
     ),
   ]);
   return c.json({

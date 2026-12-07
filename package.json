@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "vitest run tests/core.test.ts && node --test tests/integration.mjs tests/advanced.mjs tests/migration.mjs",
+    "test": "vitest run tests/core.test.ts && node --test tests/integration.mjs tests/advanced.mjs tests/migration.mjs tests/delivery.mjs",
     "build": "tsc --noEmit && vite build && node scripts/bundle.mjs",
     "e2e": "playwright test"
   },

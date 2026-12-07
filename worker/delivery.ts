@@ -52,7 +52,7 @@ export async function sendDelivery(job:Job, credentials:Record<string,string>, r
  let ok=response.ok;
  if(!mail&&ok){const data=await response.json() as {ok?:boolean};ok=data.ok===true;}
  else await response.body?.cancel();
- return {ok,retry:status===429||status>=500,error:ok?null:"Provider HTTP "+status};
+ return {ok,retry:status===429||(mail&&status>=500),error:ok?null:"Provider HTTP "+status};
 }
 export async function processDeliveries(env:Env){
  const db=env.DB,at=Math.floor(Date.now()/1000);

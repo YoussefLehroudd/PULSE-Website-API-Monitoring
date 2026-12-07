@@ -9,7 +9,7 @@ notifications.get("/notifications", async c => {
  db.prepare("SELECT COUNT(*) AS n FROM notification_events WHERE read_at IS NULL"),
  db.prepare("SELECT enabled,recovery FROM notification_settings WHERE id=1")
  ]);
- return c.json({events:events.results,unread:count.results[0]?.n??0,settings:settings.results[0]});
+ return c.json({events:events.results,unread:(count.results[0] as {n?:number}|undefined)?.n??0,settings:settings.results[0]});
 });
 notifications.post("/notifications/read-all",async c=>{
  await c.env.DB.prepare("UPDATE notification_events SET read_at=unixepoch() WHERE read_at IS NULL").run();

@@ -147,7 +147,11 @@ async function verifyNotifications() {
  if(parts.every(Boolean)&&ledger){
   const required={notification_events:["id","incident","monitor","monitor_name","kind","at","read_at"],notification_settings:["id","enabled","recovery"]};
   for(const [table,keys] of Object.entries(required)){const actual=await columns(table);if(keys.some(k=>!actual.has(k)))throw Error("Incomplete notification schema");}
-  if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
+  for(const [index,keys] of [["notifications_recent",["at","id"]],["notifications_unread",["read_at","at"]]]){
+ const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
+ if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect notification index: "+index);
+ }
+ if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
   return true;
  }
  if(parts.some(Boolean)||ledger)throw Error("Partial migration 0004; inspect D1 before publishing");
@@ -162,7 +166,20 @@ async function verifyDelivery(){
  const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
  const parts=deliveryObjects.map(n=>names.has(n));
  const ledger=(await query("SELECT version FROM pulse_migrations WHERE version=5")).length===1;
- if(parts.every(Boolean)&&ledger)return true;
+ if(parts.every(Boolean)&&ledger){
+ const required={notification_channels:["channel","enabled","cipher","revision"],notification_deliveries:["id","event_id","channel","revision","message","created","due","attempts","status","lease","error","finished"]};
+ for(const [table,keys] of Object.entries(required)){const actual=await columns(table);if(keys.some(k=>!actual.has(k)))throw Error("Incomplete delivery schema: "+table);}
+ for(const [index,keys] of [["notification_delivery_due",["status","due"]],["notification_delivery_recent",["created"]]]){
+ const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
+ if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect delivery index: "+index);
+ }
+ const unique=(await query("PRAGMA index_list(notification_deliveries)")).filter(r=>r.unique);
+ let dedup=false;
+ for(const row of unique){if(!/^\w+$/.test(row.name))continue;const keys=(await query("PRAGMA index_info("+row.name+")")).map(r=>r.name);if(JSON.stringify(keys)===JSON.stringify(["event_id","channel"]))dedup=true;}
+ if(!dedup)throw Error("Missing outbox deduplication constraint");
+ if((await query("SELECT channel FROM notification_channels WHERE channel IN ('email','telegram')")).length!==2)throw Error("Missing notification channel settings");
+ return true;
+ }
  if(parts.some(Boolean)||ledger)throw Error("Partial migration 0005");
  return false;
 }

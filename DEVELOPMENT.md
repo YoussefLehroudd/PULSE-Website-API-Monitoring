@@ -53,3 +53,7 @@ Phase 3B adds the authenticated inbox, navigation bell, unread indicator, alert 
 ## Phase 3C · implementation branch (not deployed)
 
 Adds Resend and Telegram channel settings, write-only AES-GCM credentials using the existing header encryption binding with separate associated data, atomic incident outbox creation, channel revision cancellation, delivery history, queued tests, four-attempt retry limit, 50 provider attempts per channel/day and two jobs per existing cron invocation. Resend uses stable idempotency keys; ambiguous Telegram transport outcomes are not retried because Telegram has no idempotency key. Migration 0005 is additive. No production provider credentials are configured by this change. CI verification is required before release.
+
+## Phase 3D · verification fixes (not deployed)
+
+Run 47852158892 failed on TS2339 before tests. Corrected D1 count typing; Telegram retries only explicit HTTP 429, never ambiguous 5xx or transport outcomes. Added mocked delivery regression and desktop/mobile channel tests, strengthened migration checks. Original npm ci reported four high-severity advisories; audit details are collected in CI for review, not automatically force-upgraded. Release remains gated on verification.

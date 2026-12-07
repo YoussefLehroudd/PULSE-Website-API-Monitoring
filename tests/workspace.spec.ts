@@ -96,3 +96,27 @@ test("notification inbox and alert preferences",async({page})=>{
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+for(const width of [1440,390])test("channel settings at "+width+"px",async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.goto("/");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByTitle("Alert Settings",{exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Delivery channels"})).toBeVisible();
+ const form=page.locator("form").filter({has:page.getByRole("heading",{name:"Resend email"})});
+ await form.getByLabel("Enabled").check();
+ await form.getByLabel("New API key").fill("re_browser_fixture_123456");
+ await form.getByLabel("Verified sender email").fill("sender@example.com");
+ await form.getByLabel("Recipient email").fill("owner@example.com");
+ await form.getByRole("button",{name:"Save channel"}).click();
+ await expect(form.getByText("Credentials stored securely.",{exact:false})).toBeVisible();
+ await expect(form.getByLabel("New API key")).toHaveValue("");
+ await page.reload();
+ await expect(form.getByLabel("Enabled")).toBeChecked();
+ await expect(form.getByLabel("New API key")).toHaveValue("");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ page.once("dialog",d=>d.accept());
+ await form.getByRole("button",{name:"Clear credentials"}).click();
+ await expect(form.getByText("Not configured")).toBeVisible();
+});

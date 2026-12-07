@@ -36,3 +36,40 @@ test("owner creates, checks, pauses and removes an endpoint", async ({
     page.getByRole("heading", { name: "Activity", exact: true }),
   ).toBeVisible();
 });
+test("mobile project organization and maintenance navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page
+    .getByLabel("Owner access key")
+    .fill(readFileSync(".pulse/e2e-key", "utf8"));
+  await page.getByRole("button", { name: "Open workspace" }).click();
+  await page.getByTitle("Groups", { exact: true }).click();
+  await page.getByLabel("Group name").fill("Checkout");
+  await page.getByRole("button", { name: "Create group" }).click();
+  await page.getByRole("button", { name: /Checkout.*monitors/ }).waitFor();
+  await page.getByTitle("Monitors", { exact: true }).click();
+  await page.getByRole("button", { name: "New monitor" }).click();
+  await page.getByLabel("Service name").fill("Cart API");
+  await page
+    .getByLabel("Public endpoint")
+    .fill("https://cart-fixture.pages.dev/health");
+  await page.getByLabel("Project group").selectOption({ label: "Checkout" });
+  await page.getByLabel("Tags", { exact: true }).fill("payments");
+  await page.getByRole("button", { name: "Save monitor" }).click();
+  await page.getByLabel("Search monitors").fill("payments");
+  await page.getByLabel("Select Cart API").check();
+  await page.getByRole("button", { name: "Pause selected" }).click();
+  await expect(
+    page.getByRole("button", { name: /Cart API.*paused/ }),
+  ).toBeVisible();
+  await page.getByTitle("Maintenance", { exact: true }).click();
+  await page.getByRole("button", { name: "Schedule window" }).click();
+  await expect(page.getByLabel("Start (local)")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
-import { config } from "../shared/schema";
+import { workspace } from "./workspace";
+import { validHeaders, seal } from "./headers";
+import { nativeHost } from "./probe";
+import { advanced, config } from "../shared/schema";
 import { type Env, now, reserve, run, tick } from "./engine";
 const api = new Hono<{ Bindings: Env }>();
 const session = "__Host-pulse";
@@ -84,6 +87,7 @@ api.post("/api/logout", async (c) => {
   deleteCookie(c, session, { path: "/", secure: true });
   return c.json({ ok: true });
 });
+api.route("/api", workspace);
 api.get("/api/overview", async (c) => {
   const days = Number(c.req.query("days") ?? 1);
   if (![1, 7, 30, 90].includes(days))
@@ -94,12 +98,12 @@ api.get("/api/overview", async (c) => {
   const start = (Math.floor(now() / size) - span + 1) * size;
   const rows = await c.env.DB.batch([
     c.env.DB.prepare(
-      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,status,code,ms,error FROM monitors ORDER BY name COLLATE NOCASE",
+      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,CASE WHEN status='maintenance' THEN 'pending' ELSE status END status,code,ms,error,group_id,tags,timeout_ms,failures_needed,recoveries_needed,expect_text,json_rule,warning_days,(sealed_headers IS NOT NULL) has_headers, EXISTS(SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=monitors.id AND w.starts<=unixepoch() AND w.ends>unixepoch()) maintenance_active FROM monitors ORDER BY name COLLATE NOCASE",
     ),
     c.env.DB.prepare(
       "SELECT " +
         unit +
-        " AS at,SUM(total-inconclusive) total,SUM(inconclusive) inconclusive,SUM(passed) passed,SUM(latency) latency,SUM(measured) measured FROM " +
+        " AS at,SUM(total-inconclusive-planned) total,SUM(planned) planned,SUM(inconclusive) inconclusive,SUM(passed) passed,SUM(latency) latency,SUM(measured) measured FROM " +
         (days === 1 ? "hourly" : "daily") +
         " WHERE " +
         unit +
@@ -109,10 +113,15 @@ api.get("/api/overview", async (c) => {
         unit,
     ).bind(start),
     c.env.DB.prepare(
-      "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC LIMIT 30",
+      "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC,c.id DESC LIMIT 30",
     ),
   ]);
   return c.json({
+    groups: (
+      await c.env.DB.prepare(
+        "SELECT id,name FROM monitor_groups ORDER BY name",
+      ).all()
+    ).results,
     monitors: rows[0].results,
     series: rows[1].results,
     recent: rows[2].results,
@@ -121,24 +130,43 @@ api.get("/api/overview", async (c) => {
 // Owner-only routes: registered after the session middleware.
 api.get("/api/incidents", async (c) => {
   const state = c.req.query("state") ?? "all";
-  if (!["all","active","resolved"].includes(state)) return c.json({error:"Invalid incident state"},400);
-  const filter = state === "active" ? " WHERE i.resolved IS NULL" : state === "resolved" ? " WHERE i.resolved IS NOT NULL" : "";
-  const result = await c.env.DB.prepare("SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor"+filter+" ORDER BY i.detected DESC,i.id DESC LIMIT 100").all();
+  if (!["all", "active", "resolved"].includes(state))
+    return c.json({ error: "Invalid incident state" }, 400);
+  const filter =
+    state === "active"
+      ? " WHERE i.resolved IS NULL"
+      : state === "resolved"
+        ? " WHERE i.resolved IS NOT NULL"
+        : "";
+  const result = await c.env.DB.prepare(
+    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor" +
+      filter +
+      " ORDER BY i.detected DESC,i.id DESC LIMIT 100",
+  ).all();
   return c.json(result.results);
 });
 api.get("/api/incidents/:id", async (c) => {
   const id = Number(c.req.param("id"));
-  if (!Number.isSafeInteger(id) || id < 1) return c.json({error:"Invalid incident ID"},400);
-  const incident = await c.env.DB.prepare("SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=?").bind(id).first();
-  if (!incident) return c.json({error:"Incident missing"},404);
-  const events = await c.env.DB.prepare("SELECT id,at,kind,detail FROM incident_events WHERE incident=? ORDER BY at,id LIMIT 200").bind(id).all();
-  return c.json({incident,events:events.results});
+  if (!Number.isSafeInteger(id) || id < 1)
+    return c.json({ error: "Invalid incident ID" }, 400);
+  const incident = await c.env.DB.prepare(
+    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=?",
+  )
+    .bind(id)
+    .first();
+  if (!incident) return c.json({ error: "Incident missing" }, 404);
+  const events = await c.env.DB.prepare(
+    "SELECT id,at,kind,detail FROM incident_events WHERE incident=? ORDER BY at,id LIMIT 200",
+  )
+    .bind(id)
+    .all();
+  return c.json({ incident, events: events.results });
 });
 api.get("/api/monitors/:id/history", async (c) =>
   c.json(
     (
       await c.env.DB.prepare(
-        "SELECT id,at,ok,ms,code,error,classification FROM checks WHERE monitor=? ORDER BY at DESC LIMIT 100",
+        "SELECT id,at,ok,ms,code,error,classification,maintenance FROM checks WHERE monitor=? ORDER BY at DESC,id DESC LIMIT 100",
       )
         .bind(c.req.param("id"))
         .all()
@@ -152,13 +180,22 @@ const columns = [
   "method",
   "expected",
   "slow",
+  "group_id",
+  "tags",
+  "timeout_ms",
+  "failures_needed",
+  "recoveries_needed",
+  "expect_text",
+  "json_rule",
+  "warning_days",
 ] as const;
 api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
   const post = c.req.method === "POST",
     id = post ? crypto.randomUUID() : c.req.param("id");
   if (!id || (post && c.req.param("id")))
     return c.json({ error: "Invalid route" }, 404);
-  const data = config.safeParse(await c.req.json());
+  const input = await c.req.json();
+  const data = config.extend(advanced.shape).safeParse(input);
   if (!data.success)
     return c.json(
       {
@@ -170,21 +207,77 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
     );
   const db = c.env.DB,
     values = columns.map((k) => data.data[k]);
+  const d = data.data,
+    u = new URL(d.url),
+    trusted = c.env.TRUSTED_FETCH_HOSTS ?? "";
+  if (
+    d.method === "POST" &&
+    (input.authorize_post !== true ||
+      d.interval < 5 ||
+      u.protocol !== "https:" ||
+      !trusted
+        .split(",")
+        .map((s) => s.trim())
+        .includes(u.hostname))
+  )
+    return c.json(
+      {
+        error:
+          "POST requires explicit authorization, an operator-trusted HTTPS host and a five-minute minimum interval",
+      },
+      400,
+    );
+  if (
+    (d.expect_text || d.json_rule) &&
+    (d.method === "HEAD" || !nativeHost(u.hostname, trusted))
+  )
+    return c.json(
+      {
+        error:
+          "Body assertions require a trusted or supported hosted endpoint and GET or POST",
+      },
+      400,
+    );
+  if (
+    d.group_id &&
+    !(await db
+      .prepare("SELECT 1 FROM monitor_groups WHERE id=?")
+      .bind(d.group_id)
+      .first())
+  )
+    return c.json({ error: "Group missing" }, 400);
+  let cipher: string | null = null;
+  if (input.headers !== undefined) {
+    if (
+      !validHeaders(input.headers) ||
+      (Object.keys(input.headers).length && u.protocol !== "https:")
+    )
+      return c.json({ error: "Use supported headers and HTTPS" }, 400);
+    if (Object.keys(input.headers).length) {
+      if (!c.env.HEADER_KEY)
+        return c.json({ error: "Header encryption unavailable" }, 503);
+      cipher = await seal(input.headers, c.env.HEADER_KEY, id, d.url);
+    }
+  }
   const cap =
     "(SELECT COALESCE(SUM(1440/interval),0) FROM monitors WHERE id<>?)+1440/?<=2880";
   const sql = post
-    ? "INSERT INTO monitors(id,due," +
+    ? "INSERT INTO monitors(id,due,sealed_headers," +
       columns.join(",") +
-      ") SELECT ?,?," +
+      ") SELECT ?,?,?," +
       columns.map(() => "?").join(",") +
       " WHERE (SELECT COUNT(*) FROM monitors)<20 AND " +
       cap
-    : "UPDATE monitors SET " +
+    : "UPDATE monitors SET sealed_headers=CASE WHEN ?=1 OR url<>? THEN ? ELSE sealed_headers END," +
       columns.map((k) => k + "=?").join(",") +
       ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0,confirmed_failures=0,confirmed_failure_at=NULL WHERE id=? AND " +
       cap;
-  const args = post ? [id, now(), ...values] : [...values, now(), id];
-  const editGuard = post ? "" : " AND NOT EXISTS (SELECT 1 FROM incidents WHERE monitor=monitors.id AND resolved IS NULL)";
+  const args = post
+    ? [id, now(), cipher, ...values]
+    : [+(input.headers !== undefined), d.url, cipher, ...values, now(), id];
+  const editGuard = post
+    ? ""
+    : " AND NOT EXISTS (SELECT 1 FROM incidents WHERE monitor=monitors.id AND resolved IS NULL)";
   const result = await db.batch([
     db.prepare(sql + editGuard).bind(...args, id, data.data.interval),
     db
@@ -204,7 +297,13 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
   return c.json({ id }, post ? 201 : 200);
 });
 api.post("/api/monitors/:id/check", async (c) =>
-  (await run(c.env.DB, c.req.param("id"), true, c.env.TRUSTED_FETCH_HOSTS))
+  (await run(
+    c.env.DB,
+    c.req.param("id"),
+    true,
+    c.env.TRUSTED_FETCH_HOSTS,
+    c.env.HEADER_KEY,
+  ))
     ? c.json({ ok: true })
     : c.json(
         { error: "Paused, recently checked, busy or daily budget reached" },
@@ -232,7 +331,15 @@ api.on(["PATCH", "DELETE"], "/api/monitors/:id", async (c) => {
         "INSERT INTO audit(at,action,target) SELECT ?,?,? WHERE changes()>0",
       )
       .bind(now(), remove ? "delete" : paused ? "pause" : "resume", id),
-    ...(!remove ? [db.prepare("UPDATE incidents SET recovery_count=0 WHERE monitor=? AND resolved IS NULL AND recovery_count>0").bind(id)] : []),
+    ...(!remove
+      ? [
+          db
+            .prepare(
+              "UPDATE incidents SET recovery_count=0 WHERE monitor=? AND resolved IS NULL AND recovery_count>0",
+            )
+            .bind(id),
+        ]
+      : []),
   ]);
   return r.meta.changes
     ? c.json({ ok: true })
@@ -247,5 +354,12 @@ api.onError((e, c) =>
 export default {
   fetch: api.fetch,
   scheduled: (event: ScheduledController, env: Env, ctx: ExecutionContext) =>
-    ctx.waitUntil(tick(env.DB, event.scheduledTime, env.TRUSTED_FETCH_HOSTS)),
+    ctx.waitUntil(
+      tick(
+        env.DB,
+        event.scheduledTime,
+        env.TRUSTED_FETCH_HOSTS,
+        env.HEADER_KEY,
+      ),
+    ),
 };

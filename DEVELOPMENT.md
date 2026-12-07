@@ -31,3 +31,11 @@ Unit and integration test changes are written but have not been executed. Before
 ### Release preparation
 
 The branch now includes schema preflight and migration 0002 application in scripts/release.mjs. It refuses partially migrated schemas. Monitor editing is blocked during an open incident; pause/resume resets confirmation counters without resolving the incident. Release script and these changes still require integration testing. Run the existing Verify and release workflow on phase-2a-incidents with publish disabled. Do not publish until verification and migration review pass. No production changes have been made.
+
+## Phase 2B release candidate
+
+Phase 2A was deployed from 2012045c4752f925ae17307d740c50c0f42b0b52 in successful Actions run 47733411109. That deployment supersedes the historical branch notes above.
+
+Phase 2B adds bounded text/JSON assertions, encrypted write-only headers, opt-in restricted POST, timeouts and incident thresholds, project groups/tags, bulk pause/resume, measured latency distributions, per-service incident history, maintenance windows and registry expiration evidence. The existing scheduler and both daily monitoring limits remain in force. See ARCHITECTURE.md and SECURITY.md for exclusions, transport limitations and sampling semantics. Production validation follows the verified workflow release.
+
+Local release verification passed the production build and type check, 33 Vitest cases, isolated Worker/D1 regression and advanced feature suites, a populated Phase 2A migration fixture, and desktop/mobile Playwright workflows. Tests exercised credential write-only behavior, POST consent, response assertions, timeouts, maintenance exclusions, RDAP fixtures and quota enforcement.

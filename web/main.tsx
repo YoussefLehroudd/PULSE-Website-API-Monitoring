@@ -1,3 +1,7 @@
+import { api } from "./api";
+import { Groups, Maintenance } from "./organization";
+import { MonitorEvidence } from "./monitor-evidence";
+import { Layers, CalendarClock } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -39,21 +43,21 @@ import "./style.css";
 import { periods, Availability } from "./availability";
 const stamp = (n: number | null) =>
   n ? new Date(n * 1000).toLocaleString() : "Awaiting check";
-async function api<T = unknown>(path: string, method = "GET", body?: unknown) {
-  const r = await fetch("/api/" + path, {
-    method,
-    headers: method === "GET" ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!r.ok) {
-    if (r.status === 401 && path !== "login")
-      window.dispatchEvent(new Event("signed-out"));
-    throw Error(
-      ((await r.json().catch(() => ({}))) as { error?: string }).error ??
-        "Connection failed",
-    );
-  }
-  return r.json() as Promise<T>;
+function ServiceMark({ m }: { m: Monitor }) {
+  const [failed, hide] = useState(false);
+  return (
+    <span className="serviceGlyph">
+      {m.name.slice(0, 2).toUpperCase()}
+      {!failed && (
+        <img
+          loading="lazy"
+          alt=""
+          src={"/api/favicon/" + m.id}
+          onError={() => hide(true)}
+        />
+      )}
+    </span>
+  );
 }
 function Brand() {
   return (
@@ -147,14 +151,18 @@ const defaults: Settings = {
 };
 function Editor({
   item,
+  groups,
   close,
   done,
 }: {
   item: Partial<Monitor>;
+  groups: Overview["groups"];
   close: () => void;
   done: () => void;
 }) {
   const [v, set] = useState({ ...defaults, ...item }),
+    [headers, writeHeaders] = useState(""),
+    [postConsent, consent] = useState(false),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
   return (
@@ -167,7 +175,11 @@ function Editor({
             await api(
               "monitors" + (item.id ? "/" + item.id : ""),
               item.id ? "PUT" : "POST",
-              v,
+              {
+                ...v,
+                authorize_post: postConsent,
+                ...(headers.trim() ? { headers: JSON.parse(headers) } : {}),
+              },
             );
             done();
           } catch (e) {
@@ -209,6 +221,7 @@ function Editor({
             >
               <option>GET</option>
               <option>HEAD</option>
+              <option>POST</option>
             </select>
           </label>
           <label>
@@ -249,6 +262,99 @@ function Editor({
             />
           </label>
         </div>
+        {v.method === "POST" && (
+          <label className="tick">
+            <input
+              type="checkbox"
+              required
+              checked={postConsent}
+              onChange={(e) => consent(e.target.checked)}
+            />
+            I authorize recurring empty POST requests to this HTTPS endpoint.
+          </label>
+        )}
+        <div className="pair">
+          <label>
+            Project group
+            <select
+              value={v.group_id ?? ""}
+              onChange={(e) => set({ ...v, group_id: e.target.value || null })}
+            >
+              <option value="">Ungrouped</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Tags
+            <input
+              value={v.tags ?? ""}
+              placeholder="api, production"
+              onChange={(e) => set({ ...v, tags: e.target.value })}
+            />
+          </label>
+        </div>
+        <details className="advanced">
+          <summary>Advanced check settings</summary>
+          <div className="pair">
+            {(
+              [
+                ["timeout_ms", "Timeout (ms)", 8000, 500, 12000],
+                ["failures_needed", "Failures to confirm", 2, 1, 6],
+                ["recoveries_needed", "Passes to recover", 2, 1, 6],
+                ["warning_days", "Domain warning (days)", 30, 1, 180],
+              ] as const
+            ).map(([k, label, def, min, max]) => (
+              <label key={k}>
+                {label}
+                <input
+                  type="number"
+                  min={min}
+                  max={max}
+                  value={v[k] ?? def}
+                  onChange={(e) => set({ ...v, [k]: +e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          <label>
+            Expected text
+            <input
+              maxLength={256}
+              value={v.expect_text ?? ""}
+              onChange={(e) => set({ ...v, expect_text: e.target.value })}
+            />
+          </label>
+          <label>
+            Required JSON path
+            <input
+              placeholder="$ for valid JSON, or status.ready"
+              value={v.json_rule ?? ""}
+              onChange={(e) => set({ ...v, json_rule: e.target.value })}
+            />
+          </label>
+          <label>
+            Private headers (JSON)
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={headers}
+              placeholder={
+                v.has_headers
+                  ? "Stored · enter {} to remove"
+                  : '{"Authorization":"Bearer …"}'
+              }
+              onChange={(e) => writeHeaders(e.target.value)}
+            />
+          </label>
+          <small>
+            HTTPS only. Supports Authorization, Accept, Accept-Language,
+            X-Api-Key, X-Client-Id, X-Request-Id and X-Monitor-*.
+          </small>
+        </details>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           Save monitor
@@ -258,8 +364,13 @@ function Editor({
   );
 }
 const badge = (m: Monitor) => (
-  <span className={"badge " + (m.paused ? "paused" : m.status)}>
-    {m.paused ? "paused" : m.status}
+  <span
+    className={
+      "badge " +
+      (m.paused ? "paused" : m.maintenance_active ? "maintenance" : m.status)
+    }
+  >
+    {m.paused ? "paused" : m.maintenance_active ? "maintenance" : m.status}
   </span>
 );
 function Observations({ rows }: { rows: Observation[] }) {
@@ -267,12 +378,26 @@ function Observations({ rows }: { rows: Observation[] }) {
     <div>
       {rows.map((r) => (
         <div className="row" key={r.id}>
-          <span className={"dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")} />
+          <span
+            className={
+              "dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")
+            }
+          />
           <div className="grow">
-            <b>{r.name ?? (r.ok ? "Check passed" : r.code === null ? "Inconclusive probe" : "HTTP check failed")}</b>
+            <b>
+              {r.name ??
+                (r.ok
+                  ? "Check passed"
+                  : r.code === null
+                    ? "Inconclusive probe"
+                    : "HTTP check failed")}
+            </b>
             <small>{stamp(r.at)}</small>
           </div>
-          <code>{r.error ?? "HTTP " + r.code}</code>
+          <code>
+            {(r.maintenance ? "Maintenance · " : "") +
+              (r.error ?? "HTTP " + r.code)}
+          </code>
           <span>{r.ms === null ? "—" : r.ms + " ms"}</span>
         </div>
       ))}
@@ -335,6 +460,16 @@ function Details({
           "Response time": m.ms === null ? "—" : m.ms + " ms",
           Schedule: m.interval + " min",
           Request: m.method + " · expects " + m.expected,
+          Timeout: (m.timeout_ms ?? 8000) + " ms",
+          Thresholds:
+            (m.failures_needed ?? 2) +
+            " failures / " +
+            (m.recoveries_needed ?? 2) +
+            " passes",
+          Assertions:
+            [m.expect_text ? "text" : "", m.json_rule ? "JSON" : ""]
+              .filter(Boolean)
+              .join(" + ") || "HTTP status",
         }).map(([k, v]) => (
           <div key={k}>
             <small>{k}</small>
@@ -366,60 +501,228 @@ function Details({
       </div>
       {deleting && <small>Deletion also removes this monitor’s history.</small>}
       {error && <p role="alert">{error}</p>}
+      <MonitorEvidence m={m} rows={rows} />
       <h3>Recent checks</h3>
       <Observations rows={rows} />
     </Dialog>
   );
 }
-type Incident = {id:number; monitor_name:string; started:number; detected:number; resolved:number|null; reason:string; recovery_count:number};
-type IncidentEvent = {id:number;at:number;kind:string;detail:string|null};
+type Incident = {
+  id: number;
+  monitor_name: string;
+  started: number;
+  detected: number;
+  resolved: number | null;
+  reason: string;
+  recovery_count: number;
+};
+type IncidentEvent = {
+  id: number;
+  at: number;
+  kind: string;
+  detail: string | null;
+};
 function Incidents() {
-  const [state,setState] = useState("all");
-  const [query,setQuery] = useState("");
-  const [rows,setRows] = useState<Incident[]>([]);
-  const [error,setError] = useState("");
-  const [loading,setLoading] = useState(true);
-  const [revision,refresh] = useState(0);
-  const [selected,select] = useState<number|null>(null);
-  const [detail,setDetail] = useState<{incident:Incident;events:IncidentEvent[]}|null>(null);
-  const [detailError,setDetailError] = useState("");
+  const [state, setState] = useState("all");
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<Incident[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [revision, refresh] = useState(0);
+  const [selected, select] = useState<number | null>(null);
+  const [detail, setDetail] = useState<{
+    incident: Incident;
+    events: IncidentEvent[];
+  } | null>(null);
+  const [detailError, setDetailError] = useState("");
   useEffect(() => {
     let active = true;
-    setLoading(true); setError("");
-    api<Incident[]>("incidents?state="+state).then(v=>{if(active)setRows(v)}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});
-    return ()=>{active=false};
-  },[state,revision]);
-  useEffect(()=>{
-    if(selected===null)return;
-    let active=true; setDetail(null);setDetailError("");
-    api<{incident:Incident;events:IncidentEvent[]}>("incidents/"+selected).then(v=>{if(active)setDetail(v)}).catch(e=>{if(active)setDetailError(e.message)});
-    return ()=>{active=false};
-  },[selected,revision]);
-  const filtered=rows.filter(r=>(r.monitor_name+" "+r.reason).toLowerCase().includes(query.toLowerCase()));
-  const duration=(r:Incident)=>{const seconds=Math.max(0,(r.resolved??Math.floor(Date.now()/1000))-r.started);return Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m "+seconds%60+"s"};
-  return <section className="panel">
-    <header><h2><Activity size={17}/> Incident history</h2><div className="filters">
-      <label><Search size={14}/><input aria-label="Search incidents" placeholder="Search incidents" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <select aria-label="Incident state" value={state} onChange={e=>setState(e.target.value)}><option value="all">All incidents</option><option value="active">Active</option><option value="resolved">Resolved</option></select>
-      <button onClick={()=>refresh(n=>n+1)}>Refresh</button>
-    </div></header>
-    {loading?<div className="empty" role="status">Loading incidents…</div>:error?<div className="empty" role="alert">{error}</div>:filtered.length?filtered.map(r=><button className="row" key={r.id} onClick={()=>select(r.id)}>
-      <Activity size={17}/><div className="grow"><b>{r.monitor_name}</b><small>{r.reason} · {stamp(r.detected)}</small></div>
-      <span className={"badge "+(r.resolved!==null?"online":r.recovery_count?"verifying":"down")}>{r.resolved!==null?"Resolved":r.recovery_count?"Recovering":"Active"}</span><code>{duration(r)}</code><ChevronRight size={15}/>
-    </button>):<div className="empty"><Check size={25}/>{query?"No matching incidents":"No incidents in this view"}</div>}
-    {selected!==null&&<Dialog title={detail?.incident.monitor_name??"Incident details"} close={()=>select(null)}>
-      {detailError?<p role="alert">{detailError}</p>:!detail?<p role="status">Loading timeline…</p>:<>
-        <div className="detailGrid"><div><small>First failed check</small><b>{stamp(detail.incident.started)}</b></div><div><small>Detected</small><b>{stamp(detail.incident.detected)}</b></div><div><small>Resolved</small><b>{detail.incident.resolved===null?"Not resolved":stamp(detail.incident.resolved)}</b></div><div><small>Observed incident duration</small><b>{duration(detail.incident)}</b></div></div>
-        <p>{detail.incident.reason}</p><h3>Timeline</h3>{detail.events.map(e=><div className="row" key={e.id}><Clock3 size={15}/><div className="grow"><b>{e.kind.replaceAll("_"," ")}</b><small>{stamp(e.at)}{e.detail?" · "+e.detail:""}</small></div></div>)}
-      </>}
-    </Dialog>}
-  </section>;
+    setLoading(true);
+    setError("");
+    api<Incident[]>("incidents?state=" + state)
+      .then((v) => {
+        if (active) setRows(v);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [state, revision]);
+  useEffect(() => {
+    if (selected === null) return;
+    let active = true;
+    setDetail(null);
+    setDetailError("");
+    api<{ incident: Incident; events: IncidentEvent[] }>(
+      "incidents/" + selected,
+    )
+      .then((v) => {
+        if (active) setDetail(v);
+      })
+      .catch((e) => {
+        if (active) setDetailError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selected, revision]);
+  const filtered = rows.filter((r) =>
+    (r.monitor_name + " " + r.reason)
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
+  const duration = (r: Incident) => {
+    const seconds = Math.max(
+      0,
+      (r.resolved ?? Math.floor(Date.now() / 1000)) - r.started,
+    );
+    return (
+      Math.floor(seconds / 3600) +
+      "h " +
+      Math.floor((seconds % 3600) / 60) +
+      "m " +
+      (seconds % 60) +
+      "s"
+    );
+  };
+  return (
+    <section className="panel">
+      <header>
+        <h2>
+          <Activity size={17} /> Incident history
+        </h2>
+        <div className="filters">
+          <label>
+            <Search size={14} />
+            <input
+              aria-label="Search incidents"
+              placeholder="Search incidents"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <select
+            aria-label="Incident state"
+            value={state}
+            onChange={(e) => setState(e.target.value)}
+          >
+            <option value="all">All incidents</option>
+            <option value="active">Active</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <button onClick={() => refresh((n) => n + 1)}>Refresh</button>
+        </div>
+      </header>
+      {loading ? (
+        <div className="empty" role="status">
+          Loading incidents…
+        </div>
+      ) : error ? (
+        <div className="empty" role="alert">
+          {error}
+        </div>
+      ) : filtered.length ? (
+        filtered.map((r) => (
+          <button className="row" key={r.id} onClick={() => select(r.id)}>
+            <Activity size={17} />
+            <div className="grow">
+              <b>{r.monitor_name}</b>
+              <small>
+                {r.reason} · {stamp(r.detected)}
+              </small>
+            </div>
+            <span
+              className={
+                "badge " +
+                (r.resolved !== null
+                  ? "online"
+                  : r.recovery_count
+                    ? "verifying"
+                    : "down")
+              }
+            >
+              {r.resolved !== null
+                ? "Resolved"
+                : r.recovery_count
+                  ? "Recovering"
+                  : "Active"}
+            </span>
+            <code>{duration(r)}</code>
+            <ChevronRight size={15} />
+          </button>
+        ))
+      ) : (
+        <div className="empty">
+          <Check size={25} />
+          {query ? "No matching incidents" : "No incidents in this view"}
+        </div>
+      )}
+      {selected !== null && (
+        <Dialog
+          title={detail?.incident.monitor_name ?? "Incident details"}
+          close={() => select(null)}
+        >
+          {detailError ? (
+            <p role="alert">{detailError}</p>
+          ) : !detail ? (
+            <p role="status">Loading timeline…</p>
+          ) : (
+            <>
+              <div className="detailGrid">
+                <div>
+                  <small>First failed check</small>
+                  <b>{stamp(detail.incident.started)}</b>
+                </div>
+                <div>
+                  <small>Detected</small>
+                  <b>{stamp(detail.incident.detected)}</b>
+                </div>
+                <div>
+                  <small>Resolved</small>
+                  <b>
+                    {detail.incident.resolved === null
+                      ? "Not resolved"
+                      : stamp(detail.incident.resolved)}
+                  </b>
+                </div>
+                <div>
+                  <small>Observed incident duration</small>
+                  <b>{duration(detail.incident)}</b>
+                </div>
+              </div>
+              <p>{detail.incident.reason}</p>
+              <h3>Timeline</h3>
+              {detail.events.map((e) => (
+                <div className="row" key={e.id}>
+                  <Clock3 size={15} />
+                  <div className="grow">
+                    <b>{e.kind.replaceAll("_", " ")}</b>
+                    <small>
+                      {stamp(e.at)}
+                      {e.detail ? " · " + e.detail : ""}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </Dialog>
+      )}
+    </section>
+  );
 }
 const nav = [
   ["Overview", LayoutDashboard],
   ["Monitors", MonitorDot],
   ["Activity", Activity],
   ["Incidents", Clock3],
+  ["Groups", Layers],
+  ["Maintenance", CalendarClock],
 ] as const;
 function App() {
   const [auth, sign] = useState<boolean | null>(null),
@@ -431,6 +734,9 @@ function App() {
     [editor, edit] = useState<Partial<Monitor> | null>(null),
     [selected, select] = useState(""),
     [filter, search] = useState(""),
+    [group, groupBy] = useState(""),
+    [sort, sortBy] = useState("name"),
+    [selection, choose] = useState<string[]>([]),
     [status, filterStatus] = useState("all"),
     [error, err] = useState(""),
     [message, toast] = useState("");
@@ -509,11 +815,35 @@ function App() {
     passed = sum("passed"),
     measured = sum("measured"),
     active = monitors.filter((m) => !m.paused),
-    visible = monitors.filter(
-      (m) =>
-        (m.name + " " + m.url).toLowerCase().includes(filter.toLowerCase()) &&
-        (status === "all" || (m.paused ? "paused" : m.status) === status),
-    );
+    visible = monitors
+      .filter(
+        (m) =>
+          (
+            m.name +
+            " " +
+            m.url +
+            " " +
+            (m.tags ?? "") +
+            " " +
+            (data.groups.find((g) => g.id === m.group_id)?.name ?? "")
+          )
+            .toLowerCase()
+            .includes(filter.toLowerCase()) &&
+          (!group || (m.group_id ?? "-") === group) &&
+          (status === "all" ||
+            (m.paused
+              ? "paused"
+              : m.maintenance_active
+                ? "maintenance"
+                : m.status) === status),
+      )
+      .sort((a, b) =>
+        sort === "latency"
+          ? (b.ms ?? -1) - (a.ms ?? -1)
+          : sort === "status"
+            ? a.status.localeCompare(b.status)
+            : a.name.localeCompare(b.name),
+      );
   const series = periods(data.series, days);
   return (
     <div className={"shell " + (collapsed ? "compact" : "")}>
@@ -610,7 +940,13 @@ function App() {
                     Radio,
                     "Availability",
                     total ? ((100 * passed) / total).toFixed(2) + "%" : "—",
-                    total + " conclusive · " + data.series.reduce((n,b)=>n+(b.inconclusive??0),0) + " unknown",
+                    total +
+                      " conclusive · " +
+                      data.series.reduce(
+                        (n, b) => n + (b.inconclusive ?? 0),
+                        0,
+                      ) +
+                      " unknown",
                   ],
                   [
                     Timer,
@@ -703,8 +1039,10 @@ function App() {
               </section>
             </>
           )}
+          {page === "Groups" && <Groups refresh={refresh} />}
+          {page === "Maintenance" && <Maintenance data={data} />}
           {page === "Incidents" && <Incidents />}
-          {page !== "Activity" && page !== "Incidents" && (
+          {["Overview", "Monitors"].includes(page) && (
             <section className="panel">
               <header>
                 <h2>
@@ -733,29 +1071,92 @@ function App() {
                       "verifying",
                       "recovering",
                       "unknown",
+                      "maintenance",
                       "pending",
                       "paused",
                     ].map((s) => (
                       <option key={s}>{s}</option>
                     ))}
                   </select>
+                  <select
+                    aria-label="Group filter"
+                    value={group}
+                    onChange={(e) => groupBy(e.target.value)}
+                  >
+                    <option value="">All groups</option>
+                    <option value="-">Ungrouped</option>
+                    {data.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Sort monitors"
+                    value={sort}
+                    onChange={(e) => sortBy(e.target.value)}
+                  >
+                    <option value="name">Name A–Z</option>
+                    <option value="latency">Latency ↓</option>
+                    <option value="status">Status</option>
+                  </select>
                 </div>
               </header>
+              {page === "Monitors" && selection.length > 0 && (
+                <div className="actions bulk">
+                  <b>{selection.length} selected</b>
+                  {[true, false].map((paused) => (
+                    <button
+                      key={String(paused)}
+                      onClick={async () => {
+                        try {
+                          await api("bulk", "POST", { ids: selection, paused });
+                          choose([]);
+                          await refresh();
+                        } catch (e) {
+                          err((e as Error).message);
+                        }
+                      }}
+                    >
+                      {paused ? "Pause selected" : "Resume selected"}
+                    </button>
+                  ))}
+                </div>
+              )}
               {visible.map((m) => (
-                <button
-                  className="monitor row"
-                  key={m.id}
-                  onClick={() => select(m.id)}
-                >
-                  <Globe2 size={19} />
-                  <div className="grow">
-                    <b>{m.name}</b>
-                    <small>{new URL(m.url).hostname}</small>
-                  </div>
-                  {badge(m)}
-                  <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
-                  <ChevronRight size={15} />
-                </button>
+                <div className="serviceLine" key={m.id}>
+                  {page === "Monitors" && (
+                    <input
+                      type="checkbox"
+                      aria-label={"Select " + m.name}
+                      checked={selection.includes(m.id)}
+                      onChange={(e) =>
+                        choose(
+                          e.target.checked
+                            ? [...selection, m.id]
+                            : selection.filter((x) => x !== m.id),
+                        )
+                      }
+                    />
+                  )}
+                  <button
+                    className="monitor row"
+                    key={m.id}
+                    onClick={() => select(m.id)}
+                  >
+                    <ServiceMark m={m} />
+                    <div className="grow">
+                      <b>{m.name}</b>
+                      <small>
+                        {new URL(m.url).hostname}
+                        {m.tags ? " · " + m.tags : ""}
+                      </small>
+                    </div>
+                    {badge(m)}
+                    <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
               ))}
               {!visible.length && (
                 <div className="empty">
@@ -767,7 +1168,7 @@ function App() {
               )}
             </section>
           )}
-          {page !== "Monitors" && page !== "Incidents" && (
+          {["Overview", "Activity"].includes(page) && (
             <section className="panel">
               <header>
                 <h2>
@@ -783,6 +1184,7 @@ function App() {
       {editor && (
         <Editor
           item={editor}
+          groups={data.groups}
           close={() => edit(null)}
           done={() => {
             edit(null);

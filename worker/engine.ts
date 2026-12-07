@@ -3,6 +3,7 @@ import { transition } from "./incidents";
 import type { Monitor } from "../shared/schema";
 export type Env = {
   DB: D1Database;
+  HEADER_KEY?: string;
   OWNER_KEY_HASH: string;
   TRUSTED_FETCH_HOSTS?: string;
 };
@@ -26,15 +27,22 @@ export async function run(
   id: string,
   manual = false,
   trustedHosts = "",
+  secret = "",
 ) {
   const at = now(),
     token = crypto.randomUUID();
   const m = await db
     .prepare(
-      "UPDATE monitors SET lease=?,lease_until=? WHERE id=? AND paused=0 AND lease_until<=? AND (? OR due<=?) AND (checked IS NULL OR checked<=?) RETURNING *",
+      "UPDATE monitors SET lease=?,lease_until=? WHERE id=? AND paused=0 AND lease_until<=? AND (? OR due<=?) AND (checked IS NULL OR checked<=? - CASE WHEN method='POST' THEN 300 ELSE 15 END) RETURNING *",
     )
-    .bind(token, at + 40, id, at, +manual, at, at - 15)
-    .first<Monitor & { failures: number; confirmed_failures: number; confirmed_failure_at: number | null }>();
+    .bind(token, at + 40, id, at, +manual, at, at)
+    .first<
+      Monitor & {
+        failures: number;
+        confirmed_failures: number;
+        confirmed_failure_at: number | null;
+      }
+    >();
   if (!m) return false;
   const day = Math.floor(at / 86400) * 86400;
   if (!(await reserve(db, "checks:" + day, 3600, day + 86400))) {
@@ -46,11 +54,29 @@ export async function run(
       .run();
     return false;
   }
-  const r = await probe(m, trustedHosts);
+  const maintenance = !!(await db
+    .prepare(
+      "SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=? AND w.starts<=? AND w.ends>? LIMIT 1",
+    )
+    .bind(id, at, at)
+    .first());
+  const r = await probe(m, trustedHosts, secret);
   const next = transition(r, m, at);
-  const active = await db.prepare("SELECT id,recovery_count FROM incidents WHERE monitor=? AND resolved IS NULL").bind(id).first<{id:number; recovery_count:number}>();
-  const recovering = !!active && r.ok && active.recovery_count === 0;
-  const status = recovering ? "recovering" : active && !r.ok && next.classification === "http_failure" ? "down" : next.status;
+  const active = await db
+    .prepare(
+      "SELECT id,recovery_count FROM incidents WHERE monitor=? AND resolved IS NULL",
+    )
+    .bind(id)
+    .first<{ id: number; recovery_count: number }>();
+  const recovering =
+    !!active && r.ok && active.recovery_count + 1 < (m.recoveries_needed ?? 2);
+  const status = maintenance
+    ? "maintenance"
+    : recovering
+      ? "recovering"
+      : active && !r.ok && next.classification !== "unknown"
+        ? "down"
+        : next.status;
   const stmt = (sql: string, ...args: unknown[]) =>
     db.prepare(sql).bind(...args);
   const guard = " FROM monitors WHERE id=? AND lease=?";
@@ -60,37 +86,71 @@ export async function run(
     return stmt(
       "INSERT INTO " +
         table +
-        " (monitor," + unit + ",total,passed,latency,measured,inconclusive) SELECT id,?,1,?,?,?,?" +
+        " (monitor," +
+        unit +
+        ",total,passed,latency,measured,inconclusive,planned) SELECT id,?,1,?,?,?,?,?" +
         guard +
         " ON CONFLICT(monitor," +
         unit +
-        ") DO UPDATE SET total=total+1,passed=passed+excluded.passed,latency=latency+excluded.latency,measured=measured+excluded.measured,inconclusive=inconclusive+excluded.inconclusive",
+        ") DO UPDATE SET total=total+1,passed=passed+excluded.passed,latency=latency+excluded.latency,measured=measured+excluded.measured,inconclusive=inconclusive+excluded.inconclusive,planned=planned+excluded.planned",
       bucket,
-      +r.ok,
+      +(r.ok && !maintenance),
       r.ms ?? 0,
       +(r.ms !== null),
-      +(next.classification === "unknown"),
+      +(!maintenance && next.classification === "unknown"),
+      +maintenance,
       id,
       token,
     );
   });
   const incidentWrites: D1PreparedStatement[] = [];
-  if (!active && next.status === "down") {
+  if (!maintenance && !active && next.status === "down") {
     incidentWrites.push(
-      stmt("INSERT INTO incidents(monitor,started,detected,reason) SELECT id,?,?,?" + guard + " ON CONFLICT DO NOTHING", next.first, at, r.error ?? "Unexpected HTTP status", id, token),
-      stmt("INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,'opened',i.reason FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE m.id=? AND m.lease=? AND i.resolved IS NULL AND i.detected=? AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident=i.id AND e.kind='opened')", at,id,token,at),
+      stmt(
+        "INSERT INTO incidents(monitor,started,detected,reason) SELECT id,?,?,?" +
+          guard +
+          " ON CONFLICT DO NOTHING",
+        next.first,
+        at,
+        r.error ?? "Unexpected HTTP status",
+        id,
+        token,
+      ),
+      stmt(
+        "INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,'opened',i.reason FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE m.id=? AND m.lease=? AND i.resolved IS NULL AND i.detected=? AND NOT EXISTS (SELECT 1 FROM incident_events e WHERE e.incident=i.id AND e.kind='opened')",
+        at,
+        id,
+        token,
+        at,
+      ),
     );
-  } else if (active && (r.ok || active.recovery_count > 0)) {
-    const resolved = r.ok && active.recovery_count >= 1;
+  } else if (!maintenance && active && (r.ok || active.recovery_count > 0)) {
+    const resolved =
+      r.ok && active.recovery_count + 1 >= (m.recoveries_needed ?? 2);
     const kind = resolved ? "resolved" : r.ok ? "recovering" : "recovery_reset";
     incidentWrites.push(
-      stmt("INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=? AND i.resolved IS NULL AND m.id=? AND m.lease=?",at,kind,r.error,active.id,id,token),
-      stmt("UPDATE incidents SET recovery_count=?,resolved=? WHERE id=? AND resolved IS NULL AND EXISTS (SELECT 1 FROM monitors WHERE id=? AND lease=?)",r.ok ? active.recovery_count+1 : 0,resolved ? at : null,active.id,id,token),
+      stmt(
+        "INSERT INTO incident_events(incident,at,kind,detail) SELECT i.id,?,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=? AND i.resolved IS NULL AND m.id=? AND m.lease=?",
+        at,
+        kind,
+        r.error,
+        active.id,
+        id,
+        token,
+      ),
+      stmt(
+        "UPDATE incidents SET recovery_count=?,resolved=? WHERE id=? AND resolved IS NULL AND EXISTS (SELECT 1 FROM monitors WHERE id=? AND lease=?)",
+        r.ok ? active.recovery_count + 1 : 0,
+        resolved ? at : null,
+        active.id,
+        id,
+        token,
+      ),
     );
   }
   await db.batch([
     stmt(
-      "INSERT INTO checks(monitor,at,ok,ms,code,error,classification) SELECT id,?,?,?,?,?,?" +
+      "INSERT INTO checks(monitor,at,ok,ms,code,error,classification,maintenance) SELECT id,?,?,?,?,?,?,?" +
         guard,
       at,
       +r.ok,
@@ -98,29 +158,46 @@ export async function run(
       r.code,
       r.error,
       next.classification,
+      +maintenance,
       id,
       token,
     ),
     ...aggregates,
     ...incidentWrites,
+    ...(maintenance && active?.recovery_count
+      ? [
+          stmt(
+            "UPDATE incidents SET recovery_count=0 WHERE id=? AND EXISTS(SELECT 1 FROM monitors WHERE id=? AND lease=?)",
+            active.id,
+            id,
+            token,
+          ),
+        ]
+      : []),
     stmt(
       "UPDATE monitors SET checked=?,due=?,lease=NULL,lease_until=0,status=?,code=?,ms=?,error=?,failures=?,confirmed_failures=?,confirmed_failure_at=? WHERE id=? AND lease=?",
       at,
-      at + (["verifying","recovering"].includes(status) ? 60 : m.interval * 60),
+      at +
+        (["verifying", "recovering"].includes(status) ? 60 : m.interval * 60),
       status,
       r.code,
       r.ms,
       r.error,
       r.ok ? 0 : m.failures + 1,
-      next.failures,
-      next.first,
+      maintenance ? 0 : next.failures,
+      maintenance ? null : next.first,
       id,
       token,
     ),
   ]);
   return true;
 }
-export async function tick(db: D1Database, time: number, trustedHosts = "") {
+export async function tick(
+  db: D1Database,
+  time: number,
+  trustedHosts = "",
+  secret = "",
+) {
   const at = Math.floor(time / 1000);
   const due = await db
     .prepare(
@@ -133,7 +210,7 @@ export async function tick(db: D1Database, time: number, trustedHosts = "") {
     await Promise.all(
       due.results
         .slice(i, i + 2)
-        .map((m) => run(db, m.id, false, trustedHosts)),
+        .map((m) => run(db, m.id, false, trustedHosts, secret)),
     );
   if (Math.floor(at / 60) % 10 === 0) {
     await db.batch([

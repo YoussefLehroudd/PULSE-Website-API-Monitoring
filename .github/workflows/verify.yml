@@ -1,5 +1,7 @@
 name: Verify and release
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -8,8 +10,12 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  group: pulse-production-release
+  cancel-in-progress: false
 jobs:
   verify:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[pulse-release]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -22,7 +28,7 @@ jobs:
       - run: npm run build && npm test
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run e2e
-      - if: inputs.publish
+      - if: inputs.publish || (github.event_name == 'push' && contains(github.event.head_commit.message, '[pulse-release]'))
         run: node scripts/release.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PULSE_CLOUDFLARE_TOKEN }}

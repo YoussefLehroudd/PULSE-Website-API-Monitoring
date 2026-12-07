@@ -39,12 +39,43 @@ export const config = z.object({
       z.literal(60),
     ])
     .default(5),
-  method: z.enum(["GET", "HEAD"]).default("GET"),
+  method: z.enum(["GET", "HEAD", "POST"]).default("GET"),
   expected: z.number().int().min(200).max(599).default(200),
   slow: z.number().int().min(50).max(30000).default(1500),
 });
-export type Settings = z.infer<typeof config>;
+export const advanced = z.object({
+  group_id: z.string().max(64).nullable().default(null),
+  tags: z
+    .string()
+    .max(160)
+    .regex(/^[a-zA-Z0-9 ,_-]*$/)
+    .default("")
+    .transform((s) =>
+      [
+        ...new Set(
+          s
+            .split(",")
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ].join(","),
+    ),
+  timeout_ms: z.number().int().min(500).max(12000).default(8000),
+  failures_needed: z.number().int().min(1).max(6).default(2),
+  recoveries_needed: z.number().int().min(1).max(6).default(2),
+  expect_text: z.string().max(256).default(""),
+  json_rule: z
+    .string()
+    .max(128)
+    .regex(/^(?:|\$|[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){0,7})$/)
+    .default(""),
+  warning_days: z.number().int().min(1).max(180).default(30),
+});
+export type Settings = z.infer<typeof config> &
+  Partial<z.infer<typeof advanced>>;
 export type Monitor = Settings & {
+  has_headers?: number;
+  maintenance_active?: number;
   id: string;
   paused: number;
   due: number;
@@ -65,7 +96,8 @@ export type Bucket = {
 export type Check = {
   id: number;
   name: string;
-  classification?: "legacy" | "pass" | "unknown" | "http_failure";
+  classification?: string;
+  maintenance?: number;
   at: number;
   ok: number;
   ms: number | null;
@@ -73,6 +105,7 @@ export type Check = {
   error: string | null;
 };
 export type Overview = {
+  groups: { id: string; name: string }[];
   monitors: Monitor[];
   series: Bucket[];
   recent: Check[];

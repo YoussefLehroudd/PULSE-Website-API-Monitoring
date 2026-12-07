@@ -17,3 +17,7 @@ Workers Free includes 100,000 requests/day, 10 ms CPU per invocation, 50 subrequ
 - https://developers.cloudflare.com/pages/platform/limits/
 
 The custom domain pulse.youssefhrd.com is scheduled for Phase 4. At that stage, add it under the existing Pages project's Custom domains and follow the generated DNS instructions for that subdomain only.
+
+## Phase 2B release
+
+The existing workflow supports manual dispatch and a main-branch commit explicitly marked [pulse-release]. Both paths verify before publishing. Releases are serialized. The release script preflights the Phase 2A incident schema/indexes, checks all additive 0003 objects and its completion ledger, and refuses partial migration states. Migration 0003 preserves existing observations, sessions, monitor IDs and incident records. After migration the release reuses all existing bindings and adds HEADER_KEY only when absent and no stored ciphertext exists. Keep that secret through rollbacks and do not rerun historical SQL by hand. Existing authentication and Cloudflare account credentials serve their original roles.

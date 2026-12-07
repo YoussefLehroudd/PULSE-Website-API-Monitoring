@@ -1,4 +1,5 @@
 // Publish a tested build to the existing PULSE resources.
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import "./assets.mjs";
 const {
@@ -47,33 +48,114 @@ await cf(root + "/d1/database/" + db + "/query", "POST", {
 // Apply the additive incident migration once. Fail closed on partial schemas.
 const queryPath = root + "/d1/database/" + db + "/query";
 const columns = async (table) => {
-  const result = await cf(queryPath, "POST", {sql: "PRAGMA table_info(" + table + ")"});
+  const result = await cf(queryPath, "POST", {
+    sql: "PRAGMA table_info(" + table + ")",
+  });
   return new Set(result[0].results.map((row) => row.name));
 };
 const required = {
-  monitors: ["confirmed_failure_at","confirmed_failures"],
+  monitors: ["confirmed_failure_at", "confirmed_failures"],
   checks: ["classification"],
   hourly: ["inconclusive"],
   daily: ["inconclusive"],
-  incidents: ["id","monitor","started","detected","resolved","reason","recovery_count"],
-  incident_events: ["id","incident","at","kind","detail"],
+  incidents: [
+    "id",
+    "monitor",
+    "started",
+    "detected",
+    "resolved",
+    "reason",
+    "recovery_count",
+  ],
+  incident_events: ["id", "incident", "at", "kind", "detail"],
 };
 async function migrationState() {
-  let found = 0, expected = 0;
+  let found = 0,
+    expected = 0;
   for (const [table, names] of Object.entries(required)) {
     const actual = await columns(table);
-    for (const name of names) { expected++; if(actual.has(name)) found++; }
+    for (const name of names) {
+      expected++;
+      if (actual.has(name)) found++;
+    }
   }
-  return {found, expected};
+  return { found, expected };
 }
 const before = await migrationState();
 if (before.found === 0) {
-  await cf(queryPath, "POST", {sql: await readFile("migrations/0002.sql","utf8")});
+  await cf(queryPath, "POST", {
+    sql: await readFile("migrations/0002.sql", "utf8"),
+  });
 } else if (before.found !== before.expected) {
-  throw Error("Partial incident migration detected; inspect D1 before publishing");
+  throw Error(
+    "Partial incident migration detected; inspect D1 before publishing",
+  );
 }
 const after = await migrationState();
-if (after.found !== after.expected) throw Error("Incident schema verification failed");
+if (after.found !== after.expected)
+  throw Error("Incident schema verification failed");
+// Previously released databases may predate the migration ledger.
+const query = async (sql) => (await cf(queryPath, "POST", { sql }))[0].results;
+const migration = await readFile("migrations/0003.sql", "utf8");
+const additions = [
+  ...migration.matchAll(/ALTER TABLE (\w+) ADD COLUMN (\w+)/g),
+].map((m) => [m[1], m[2]]);
+const tables = [...migration.matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]);
+const indexes = [...migration.matchAll(/CREATE INDEX (\w+)/g)].map((m) => m[1]);
+async function verifyAdvanced() {
+  const names = new Set(
+    (
+      await query(
+        "SELECT name FROM sqlite_master WHERE type IN ('table','index')",
+      )
+    ).map((r) => r.name),
+  );
+  for (const idx of [
+    "incidents_one_open",
+    "incidents_history",
+    "incident_events_history",
+  ])
+    if (!names.has(idx)) throw Error("Incomplete Phase 2A index: " + idx);
+  const actual = new Map();
+  for (const [t] of additions)
+    if (!actual.has(t)) actual.set(t, await columns(t));
+  const parts = [
+    ...tables.map((t) => names.has(t)),
+    ...indexes.map((i) => names.has(i)),
+    ...additions.map(([t, k]) => actual.get(t).has(k)),
+  ];
+  if (
+    parts.every(Boolean) &&
+    (await query("SELECT version FROM pulse_migrations WHERE version=3"))
+      .length === 1
+  )
+    return true;
+  if (parts.some(Boolean))
+    throw Error("Partial migration 0003; inspect D1 before publishing");
+  return false;
+}
+if (!(await verifyAdvanced())) {
+  await cf(queryPath, "POST", { sql: migration });
+  if (!(await verifyAdvanced()))
+    throw Error("Migration 0003 verification failed");
+}
+const secrets = await cf(engine + "/secrets");
+const extraBindings = [];
+if (!secrets.some((s) => s.name === "HEADER_KEY")) {
+  if (
+    (
+      await query(
+        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL LIMIT 1",
+      )
+    ).length
+  )
+    throw Error("Restore existing header encryption key before releasing");
+  extraBindings.push({
+    type: "secret_text",
+    name: "HEADER_KEY",
+    text: randomBytes(32).toString("base64"),
+  });
+}
 const form = new FormData();
 form.append(
   "metadata",
@@ -85,6 +167,7 @@ form.append(
         compatibility_flags: ["global_fetch_strictly_public"],
         keep_bindings: ["secret_text"],
         bindings: [
+          ...extraBindings,
           { type: "d1", name: "DB", id: db },
           {
             type: "plain_text",

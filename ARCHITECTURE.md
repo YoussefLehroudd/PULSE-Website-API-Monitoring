@@ -13,3 +13,11 @@ One D1 batch stores the observation, updates UTC hourly and daily counters, and 
 ## Capacity
 
 The workspace accepts 20 definitions and up to 2,880 planned observations daily (ten five-minute services). Paused definitions reserve capacity so they can resume safely. Manual checks and verification retries share the hard 3,600 daily reservation ceiling. At exhaustion a due monitor is deferred until the next UTC day. Ignored or missed slots never queue an unbounded backlog. Account-wide usage by other projects is outside this reservation. Free-tier exhaustion can interrupt monitoring.
+
+## Phase 2B
+
+Opening and recovery thresholds are configurable per monitor (one to six consecutive qualifying observations). Incorrect response content is a confirmed check failure. Transport uncertainty, inspection limits and resolver restrictions are inconclusive. Excessive response latency degrades an otherwise successful check.
+
+Maintenance targets are a snapshot of selected monitors and group members at scheduling time. All times are UTC instants with local entry/display. The half-open interval [start,end) uses check start time. During maintenance, checks continue, raw samples retain their classifications, and the engine suppresses incident transitions and clears confirmation streaks. Existing incidents remain open. Planned observations contribute neither passes nor failures to availability. Response times remain real measurements during maintenance. Hourly/daily totals retain separate planned and inconclusive counts; historical aggregates preserve their original Phase 2A interpretation.
+
+Group statistics cover 30 UTC calendar days for current members. Detail distributions, nearest-rank p95, min/max/mean and availability strips use up to 100 recent observations; missing response times have no numeric value. Registry lookups run on demand, behind owner authentication, at most once per domain/day and 20 lookups per workspace/day. No additional scheduler is used.

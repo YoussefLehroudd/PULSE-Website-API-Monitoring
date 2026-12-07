@@ -9,3 +9,13 @@ Known platform-controlled tenant names (one label on vercel.app or pages.dev, or
 Headers containing secrets and response-body matching are outside Phase 1.
 
 For key rotation, generate a fresh cryptographically random key, replace OWNER_KEY_HASH on the engine and clear the sessions table. Store the new key in a password manager. Keep Cloudflare credentials and test fixtures out of source control.
+
+## Phase 2B request policy
+
+Owner-configured header values are write-only. AES-256-GCM uses a fresh 96-bit IV and binds ciphertext to the exact monitor ID and canonical URL. HEADER_KEY is a Worker secret provisioned once on release. Losing it requires re-entry of stored headers. Existing ciphertext survives deploys. An endpoint change removes stored headers unless replacements are supplied. HTTPS and an explicit header-name allowlist are required; cookies, routing overrides, redirects, proxy headers and arbitrary methods are disallowed.
+
+POST sends an empty body, requires owner acknowledgement on every save and is limited to deployment-trusted exact HTTPS hostnames with a minimum five-minute interval between executions. All methods retain DNS checks, leases, timeouts and the global budget. Text and JSON assertions inspect up to 16 KiB on native public fetch transports. Pinned TCP targets support status and headers; body inspection is rejected at configuration time. Timeouts and oversize responses remain inconclusive. JSON accepts a valid document ($) or an existing own-property path. No response body or request header value is written to logs, check history, or API responses.
+
+Registry queries use a fixed Verisign RDAP destination for .com and .net with a bounded payload, no redirects and a daily cache. Registry expiration describes the registered domain, not a subdomain. Certificate expiry and peer certificate dates are unavailable from the current probe API. A verified HTTPS response demonstrates successful TLS at check time.
+
+Favicons are optional and fetched only from native-fetch HTTPS hosts with fresh public DNS checks. Icons have a separate 20-request daily cap, a 32 KiB ceiling, PNG/ICO signature checks, and no forwarded credentials. Missing or unsuitable images fall back to service initials. Browser delivery requires an owner session.

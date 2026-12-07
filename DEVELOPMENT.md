@@ -47,3 +47,5 @@ The live owner console passed Chromium navigation at 1400 px (dark) and 390 px (
 ## Phase 3A · implementation branch (not deployed)
 
 Migration 0004 adds a persistent in-app notification inbox and global outage/recovery preferences. New confirmed incident transitions create notifications inside the existing D1 observation batch; historical events are not replayed. Owner-only endpoints list notifications and mark them read. Retention is 90 days with bounded cleanup. External providers, UI and delivery retries are not included in this increment. CI verification and deployment remain pending.
+
+Phase 3B adds the authenticated inbox, navigation bell, unread indicator, alert history filters, and persistent global outage/recovery switches. Browser coverage is written but has not run. Email and Telegram delivery are not yet implemented.

@@ -73,3 +73,26 @@ test("mobile project organization and maintenance navigation", async ({
     ),
   ).toBe(true);
 });
+
+test("notification inbox and alert preferences",async({page})=>{
+ await page.goto("/");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByRole("button",{name:"Open notification inbox"}).click();
+ await expect(page.getByRole("region",{name:"Recent notifications"})).toBeVisible();
+ await page.getByRole("link",{name:"View all notifications"}).click();
+ await expect(page.getByRole("heading",{name:"Alert history"})).toBeVisible();
+ await page.getByTitle("Alert Settings",{exact:true}).click();
+ const toggle=page.getByRole("switch",{name:"Incident alerts"});
+ await expect(toggle).toBeChecked();
+ await toggle.uncheck();
+ await page.getByRole("button",{name:"Save preferences"}).click();
+ await expect(page.getByRole("button",{name:"Save preferences"})).toBeDisabled();
+ await page.reload();
+ await expect(toggle).not.toBeChecked();
+ await toggle.check();
+ await page.getByRole("button",{name:"Save preferences"}).click();
+ await expect(page.getByRole("button",{name:"Save preferences"})).toBeDisabled();
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -1,4 +1,6 @@
 import { api } from "./api";
+import { NotificationBell, NotificationCenter, AlertSettings, useInbox } from "./notifications";
+import { Bell, Settings2 } from "lucide-react";
 import { Groups, Maintenance } from "./organization";
 import { MonitorEvidence } from "./monitor-evidence";
 import { Layers, CalendarClock } from "lucide-react";
@@ -723,6 +725,8 @@ const nav = [
   ["Incidents", Clock3],
   ["Groups", Layers],
   ["Maintenance", CalendarClock],
+  ["Notifications", Bell],
+  ["Alert Settings", Settings2],
 ] as const;
 function App() {
   const [auth, sign] = useState<boolean | null>(null),
@@ -740,6 +744,7 @@ function App() {
     [status, filterStatus] = useState("all"),
     [error, err] = useState(""),
     [message, toast] = useState("");
+  const inbox = useInbox(auth === true, data);
   const generation = useRef(0);
   async function refresh() {
     const ticket = ++generation.current;
@@ -896,6 +901,7 @@ function App() {
           <ChevronRight size={14} />
           <b>{page}</b>
           <span className="owner">Owner</span>
+          <NotificationBell state={inbox} />
         </div>
         <motion.div
           className="canvas"
@@ -1042,6 +1048,8 @@ function App() {
           {page === "Groups" && <Groups refresh={refresh} />}
           {page === "Maintenance" && <Maintenance data={data} />}
           {page === "Incidents" && <Incidents />}
+          {page === "Notifications" && <NotificationCenter state={inbox} />}
+          {page === "Alert Settings" && <AlertSettings state={inbox} />}
           {["Overview", "Monitors"].includes(page) && (
             <section className="panel">
               <header>

@@ -267,7 +267,7 @@ function Observations({ rows }: { rows: Observation[] }) {
     <div>
       {rows.map((r) => (
         <div className="row" key={r.id}>
-          <span className={"dot " + (r.ok ? "online" : "down")} />
+          <span className={"dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")} />
           <div className="grow">
             <b>{r.name ?? (r.ok ? "Check passed" : "Check failed")}</b>
             <small>{stamp(r.at)}</small>
@@ -371,10 +371,55 @@ function Details({
     </Dialog>
   );
 }
+type Incident = {id:number; monitor_name:string; started:number; detected:number; resolved:number|null; reason:string; recovery_count:number};
+type IncidentEvent = {id:number;at:number;kind:string;detail:string|null};
+function Incidents() {
+  const [state,setState] = useState("all");
+  const [query,setQuery] = useState("");
+  const [rows,setRows] = useState<Incident[]>([]);
+  const [error,setError] = useState("");
+  const [loading,setLoading] = useState(true);
+  const [revision,refresh] = useState(0);
+  const [selected,select] = useState<number|null>(null);
+  const [detail,setDetail] = useState<{incident:Incident;events:IncidentEvent[]}|null>(null);
+  const [detailError,setDetailError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError("");
+    api<Incident[]>("incidents?state="+state).then(v=>{if(active)setRows(v)}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});
+    return ()=>{active=false};
+  },[state,revision]);
+  useEffect(()=>{
+    if(selected===null)return;
+    let active=true; setDetail(null);setDetailError("");
+    api<{incident:Incident;events:IncidentEvent[]}>("incidents/"+selected).then(v=>{if(active)setDetail(v)}).catch(e=>{if(active)setDetailError(e.message)});
+    return ()=>{active=false};
+  },[selected,revision]);
+  const filtered=rows.filter(r=>(r.monitor_name+" "+r.reason).toLowerCase().includes(query.toLowerCase()));
+  const duration=(r:Incident)=>{const seconds=Math.max(0,(r.resolved??Math.floor(Date.now()/1000))-r.started);return Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m "+seconds%60+"s"};
+  return <section className="panel">
+    <header><h2><Activity size={17}/> Incident history</h2><div className="filters">
+      <label><Search size={14}/><input aria-label="Search incidents" placeholder="Search incidents" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <select aria-label="Incident state" value={state} onChange={e=>setState(e.target.value)}><option value="all">All incidents</option><option value="active">Active</option><option value="resolved">Resolved</option></select>
+      <button onClick={()=>refresh(n=>n+1)}>Refresh</button>
+    </div></header>
+    {loading?<div className="empty" role="status">Loading incidents…</div>:error?<div className="empty" role="alert">{error}</div>:filtered.length?filtered.map(r=><button className="row" key={r.id} onClick={()=>select(r.id)}>
+      <Activity size={17}/><div className="grow"><b>{r.monitor_name}</b><small>{r.reason} · {stamp(r.detected)}</small></div>
+      <span className={"badge "+(r.resolved!==null?"online":r.recovery_count?"verifying":"down")}>{r.resolved!==null?"Resolved":r.recovery_count?"Recovering":"Active"}</span><code>{duration(r)}</code><ChevronRight size={15}/>
+    </button>):<div className="empty"><Check size={25}/>{query?"No matching incidents":"No incidents in this view"}</div>}
+    {selected!==null&&<Dialog title={detail?.incident.monitor_name??"Incident details"} close={()=>select(null)}>
+      {detailError?<p role="alert">{detailError}</p>:!detail?<p role="status">Loading timeline…</p>:<>
+        <div className="detailGrid"><div><small>First failed check</small><b>{stamp(detail.incident.started)}</b></div><div><small>Detected</small><b>{stamp(detail.incident.detected)}</b></div><div><small>Resolved</small><b>{detail.incident.resolved===null?"Not resolved":stamp(detail.incident.resolved)}</b></div><div><small>Observed incident duration</small><b>{duration(detail.incident)}</b></div></div>
+        <p>{detail.incident.reason}</p><h3>Timeline</h3>{detail.events.map(e=><div className="row" key={e.id}><Clock3 size={15}/><div className="grow"><b>{e.kind.replaceAll("_"," ")}</b><small>{stamp(e.at)}{e.detail?" · "+e.detail:""}</small></div></div>)}
+      </>}
+    </Dialog>}
+  </section>;
+}
 const nav = [
   ["Overview", LayoutDashboard],
   ["Monitors", MonitorDot],
   ["Activity", Activity],
+  ["Incidents", Clock3],
 ] as const;
 function App() {
   const [auth, sign] = useState<boolean | null>(null),
@@ -658,7 +703,8 @@ function App() {
               </section>
             </>
           )}
-          {page !== "Activity" && (
+          {page === "Incidents" && <Incidents />}
+          {page !== "Activity" && page !== "Incidents" && (
             <section className="panel">
               <header>
                 <h2>
@@ -685,6 +731,8 @@ function App() {
                       "degraded",
                       "down",
                       "verifying",
+                      "recovering",
+                      "unknown",
                       "pending",
                       "paused",
                     ].map((s) => (
@@ -719,7 +767,7 @@ function App() {
               )}
             </section>
           )}
-          {page !== "Monitors" && (
+          {page !== "Monitors" && page !== "Incidents" && (
             <section className="panel">
               <header>
                 <h2>

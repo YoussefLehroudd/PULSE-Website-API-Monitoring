@@ -811,3 +811,11 @@ dialog::backdrop {background:#080d10b8}
 .rowHistory [data-outcome="pass"]{background:var(--accent)}.rowHistory [data-outcome="fail"]{background:#ce6871}
 @media(max-width:720px){.rowHistory{display:none}.rowUptime{margin-inline:2px}}
 @media(max-width:500px){.rowUptime{display:none}.healthTitle{display:grid;gap:1px}.healthState{border:0;padding:0;font-size:11px}}
+@media(max-width:430px){
+  .top>span,.top>svg{display:none}
+  .top>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top>.account,.top>.noticeAnchor{flex:none}
+  .panel header>*,.windowForm>*{max-width:100%;min-width:0}
+  .windowForm input,.windowForm select{width:100%}
+  .windowForm input[type=checkbox]{width:auto}
+}

@@ -137,7 +137,10 @@ test("workspace navigation, theme and focus across supported viewports", async (
       for (const name of ["Overview","Monitors","Incidents","Maintenance","Groups","Activity","Notifications","Alert Settings"]) {
         await page.getByTitle(name, {exact:true}).click();
         await expect(page.getByRole("heading", {level:1})).toHaveText(name==="Overview"?"Service overview":name);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),name+" at "+width).toBe(true);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] :
+          [...document.querySelectorAll("body *")].filter(el => el.getBoundingClientRect().right > innerWidth + 0.5)
+            .map(el => el.tagName + "." + el.className).slice(0, 8).concat(String(document.documentElement.scrollWidth)));
+        expect(overflow, name+" at "+width).toEqual([]);
       }
     }
   }

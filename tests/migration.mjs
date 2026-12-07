@@ -27,3 +27,18 @@ test("0003 preserves an existing Phase 2A workspace and rejects duplicate applic
     db.close();
   }
 });
+
+test("0004 adds notifications without backfilling historical incidents",()=>{
+ const db=new DatabaseSync(":memory:");
+ try{
+ for(const n of ["0001","0002","0003"])db.exec(readFileSync("migrations/"+n+".sql","utf8"));
+ db.exec("INSERT INTO monitors(id,name,url,interval,method,expected,slow,due) VALUES('m','Existing','https://example.com',5,'GET',200,1500,100);INSERT INTO incidents(monitor,started,detected,reason) VALUES('m',10,12,'HTTP 503')");
+ db.exec(readFileSync("migrations/0004.sql","utf8"));
+ assert.equal(db.prepare("SELECT count(*) n FROM incidents").get().n,1);
+ assert.equal(db.prepare("SELECT count(*) n FROM notification_events").get().n,0);
+ db.exec("INSERT INTO notification_events(incident,monitor,monitor_name,kind,at) VALUES(1,'m','Existing','opened',20)");
+ assert.throws(()=>db.exec("INSERT INTO notification_events(incident,monitor,monitor_name,kind,at) VALUES(1,'m','Existing','opened',20)"));
+ assert.equal(db.prepare("SELECT count(*) n FROM pulse_migrations WHERE version=4").get().n,1);
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
+ }finally{db.close();}
+});

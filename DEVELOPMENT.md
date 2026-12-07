@@ -43,3 +43,7 @@ Local release verification passed the production build and type check, 33 Vitest
 GitHub Actions run 47840488925 verified and deployed commit e781b41b1f289da5a76b06b58e756b276c5e6a85. Cloudflare Pages reported a successful production deployment at 14:21:56 UTC. D1 contains exactly one migration-3 ledger entry; its foreign-key check returned no violations. The existing single minute cron remains active.
 
 The live owner console passed Chromium navigation at 1400 px (dark) and 390 px (light), opening real monitor history and transport details with no horizontal page overflow or browser runtime errors. Post-release observations at 14:22 UTC returned HTTP 200 for STOCKLY (362 ms) and the portfolio (383 ms). The next planned phase is notifications.
+
+## Phase 3A · implementation branch (not deployed)
+
+Migration 0004 adds a persistent in-app notification inbox and global outage/recovery preferences. New confirmed incident transitions create notifications inside the existing D1 observation batch; historical events are not replayed. Owner-only endpoints list notifications and mark them read. Retention is 90 days with bounded cleanup. External providers, UI and delivery retries are not included in this increment. CI verification and deployment remain pending.

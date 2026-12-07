@@ -148,6 +148,16 @@ export async function run(
       ),
     );
   }
+  // Record only newly confirmed transitions, inside the observation transaction.
+  // No historical backfill and no notification for inconclusive or maintenance samples.
+  if (!maintenance && ((!active && next.status === "down") ||
+      (active && r.ok && active.recovery_count + 1 >= (m.recoveries_needed ?? 2)))) {
+    const kind = active ? "resolved" : "opened";
+    incidentWrites.push(stmt(
+      "INSERT INTO notification_events(incident,monitor,monitor_name,kind,at) SELECT i.id,m.id,m.name,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor JOIN notification_settings s ON s.id=1 WHERE m.id=? AND m.lease=? AND s.enabled=1 AND (?='opened' OR s.recovery=1) AND ((?='opened' AND i.detected=? AND i.resolved IS NULL) OR (?='resolved' AND i.id=? AND i.resolved=?)) ON CONFLICT DO NOTHING",
+      kind,at,id,token,kind,kind,at,kind,active?.id??0,at
+    ));
+  }
   await db.batch([
     stmt(
       "INSERT INTO checks(monitor,at,ok,ms,code,error,classification,maintenance) SELECT id,?,?,?,?,?,?,?" +
@@ -223,6 +233,7 @@ export async function tick(
       db.prepare("DELETE FROM sessions WHERE expires<=?").bind(at),
       db.prepare("DELETE FROM counters WHERE expires<=?").bind(at),
       db.prepare("DELETE FROM audit WHERE at<?").bind(at - 90 * 86400),
+      db.prepare("DELETE FROM notification_events WHERE id IN (SELECT id FROM notification_events WHERE at<? LIMIT 48)").bind(at - 90 * 86400),
     ]);
   }
 }

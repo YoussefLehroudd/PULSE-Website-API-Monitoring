@@ -139,6 +139,24 @@ if (!(await verifyAdvanced())) {
   if (!(await verifyAdvanced()))
     throw Error("Migration 0003 verification failed");
 }
+async function verifyNotifications() {
+ const objects=["notification_events","notification_settings","notifications_recent","notifications_unread"];
+ const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
+ const ledger=(await query("SELECT version FROM pulse_migrations WHERE version=4")).length===1;
+ const parts=objects.map(n=>names.has(n));
+ if(parts.every(Boolean)&&ledger){
+  const required={notification_events:["id","incident","monitor","monitor_name","kind","at","read_at"],notification_settings:["id","enabled","recovery"]};
+  for(const [table,keys] of Object.entries(required)){const actual=await columns(table);if(keys.some(k=>!actual.has(k)))throw Error("Incomplete notification schema");}
+  if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
+  return true;
+ }
+ if(parts.some(Boolean)||ledger)throw Error("Partial migration 0004; inspect D1 before publishing");
+ return false;
+}
+if(!(await verifyNotifications())){
+ await cf(queryPath,"POST",{sql:await readFile("migrations/0004.sql","utf8")});
+ if(!(await verifyNotifications()))throw Error("Migration 0004 verification failed");
+}
 const secrets = await cf(engine + "/secrets");
 const extraBindings = [];
 if (!secrets.some((s) => s.name === "HEADER_KEY")) {

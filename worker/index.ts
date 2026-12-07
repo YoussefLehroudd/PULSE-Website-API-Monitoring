@@ -184,8 +184,9 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
       ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0,confirmed_failures=0,confirmed_failure_at=NULL WHERE id=? AND " +
       cap;
   const args = post ? [id, now(), ...values] : [...values, now(), id];
+  const editGuard = post ? "" : " AND NOT EXISTS (SELECT 1 FROM incidents WHERE monitor=monitors.id AND resolved IS NULL)";
   const result = await db.batch([
-    db.prepare(sql).bind(...args, id, data.data.interval),
+    db.prepare(sql + editGuard).bind(...args, id, data.data.interval),
     db
       .prepare(
         "INSERT INTO audit(at,action,target) SELECT ?,?,? WHERE changes()>0",
@@ -196,7 +197,7 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
     return c.json(
       {
         error:
-          "Monitor missing or workspace capacity reached (20 endpoints, 2,880 scheduled checks/day)",
+          "Monitor missing, active incident prevents editing, or workspace capacity reached (20 endpoints, 2,880 scheduled checks/day)",
       },
       409,
     );
@@ -221,7 +222,7 @@ api.on(["PATCH", "DELETE"], "/api/monitors/:id", async (c) => {
     ? db.prepare("DELETE FROM monitors WHERE id=?").bind(id)
     : db
         .prepare(
-          "UPDATE monitors SET paused=?,due=?,lease=NULL,lease_until=0 WHERE id=?",
+          "UPDATE monitors SET paused=?,due=?,lease=NULL,lease_until=0,confirmed_failures=0,confirmed_failure_at=NULL,failures=0 WHERE id=?",
         )
         .bind(+paused, now(), id);
   const [r] = await db.batch([
@@ -231,6 +232,7 @@ api.on(["PATCH", "DELETE"], "/api/monitors/:id", async (c) => {
         "INSERT INTO audit(at,action,target) SELECT ?,?,? WHERE changes()>0",
       )
       .bind(now(), remove ? "delete" : paused ? "pause" : "resume", id),
+    ...(!remove ? [db.prepare("UPDATE incidents SET recovery_count=0 WHERE monitor=? AND resolved IS NULL AND recovery_count>0").bind(id)] : []),
   ]);
   return r.meta.changes
     ? c.json({ ok: true })

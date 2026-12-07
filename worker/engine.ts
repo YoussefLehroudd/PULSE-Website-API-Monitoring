@@ -60,15 +60,16 @@ export async function run(
     return stmt(
       "INSERT INTO " +
         table +
-        " SELECT id,?,1,?,?,?" +
+        " (monitor," + unit + ",total,passed,latency,measured,inconclusive) SELECT id,?,1,?,?,?,?" +
         guard +
         " ON CONFLICT(monitor," +
         unit +
-        ") DO UPDATE SET total=total+1,passed=passed+excluded.passed,latency=latency+excluded.latency,measured=measured+excluded.measured",
+        ") DO UPDATE SET total=total+1,passed=passed+excluded.passed,latency=latency+excluded.latency,measured=measured+excluded.measured,inconclusive=inconclusive+excluded.inconclusive",
       bucket,
       +r.ok,
       r.ms ?? 0,
       +(r.ms !== null),
+      +(next.classification === "unknown"),
       id,
       token,
     );

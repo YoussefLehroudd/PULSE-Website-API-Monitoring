@@ -529,3 +529,7 @@ body:has(dialog[open]) {
   justify-content: space-between;
   font-size: 10px;
 }
+
+.unknown { color: var(--muted); }
+.dot.unknown { background: var(--muted); }
+.recovering { color: var(--accent); }

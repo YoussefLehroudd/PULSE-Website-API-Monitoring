@@ -14,7 +14,8 @@ export async function harness(options = {}) {
     ...options,
   });
   const db = await mf.getD1Database("DB");
-  const sql = await readFile("migrations/0001.sql", "utf8");
+  for (const migration of ["0001.sql","0002.sql"]) {
+  const sql = await readFile("migrations/"+migration, "utf8");
   await db.batch(
     sql
       .split(";")
@@ -22,5 +23,6 @@ export async function harness(options = {}) {
       .filter(Boolean)
       .map((s) => db.prepare(s)),
   );
+  }
   return { mf, db, key };
 }

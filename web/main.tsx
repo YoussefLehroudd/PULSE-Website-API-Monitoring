@@ -269,7 +269,7 @@ function Observations({ rows }: { rows: Observation[] }) {
         <div className="row" key={r.id}>
           <span className={"dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")} />
           <div className="grow">
-            <b>{r.name ?? (r.ok ? "Check passed" : "Check failed")}</b>
+            <b>{r.name ?? (r.ok ? "Check passed" : r.code === null ? "Inconclusive probe" : "HTTP check failed")}</b>
             <small>{stamp(r.at)}</small>
           </div>
           <code>{r.error ?? "HTTP " + r.code}</code>
@@ -610,7 +610,7 @@ function App() {
                     Radio,
                     "Availability",
                     total ? ((100 * passed) / total).toFixed(2) + "%" : "—",
-                    total + " checks",
+                    total + " conclusive · " + data.series.reduce((n,b)=>n+(b.inconclusive??0),0) + " unknown",
                   ],
                   [
                     Timer,

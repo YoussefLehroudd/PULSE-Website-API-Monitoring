@@ -39,6 +39,7 @@ test("authenticated CRUD, leases, scheduling, verification and durable rollups",
   }
   try {
     assert.equal((await request("overview")).status, 401);
+    assert.equal((await request("incidents")).status, 401);
     assert.equal(
       (await request("login", "POST", { key }, "https://wrong.test")).status,
       403,
@@ -83,11 +84,20 @@ test("authenticated CRUD, leases, scheduling, verification and durable rollups",
       (await db.prepare("SELECT status FROM monitors").first()).status,
       "down",
     );
+    const opened = await (await request("incidents?state=active")).json();
+    assert.equal(opened.length,1);
+    await tick();
+    assert.equal((await (await request("incidents?state=active")).json()).length,1);
     status = 200;
     await tick();
+    assert.equal((await db.prepare("SELECT status FROM monitors").first()).status,"recovering");
+    await tick();
+    const detail = await (await request("incidents/"+opened[0].id)).json();
+    assert.ok(detail.incident.resolved !== null);
+    assert.deepEqual(detail.events.map(e=>e.kind),["opened","recovering","resolved"]);
     const stats = await (await request("overview?days=90")).json();
-    assert.equal(stats.series[0].total, 4);
-    assert.equal(stats.series[0].passed, 2);
+    assert.equal(stats.series[0].total, 6);
+    assert.equal(stats.series[0].passed, 3);
     assert.equal(stats.monitors[0].status, "online");
     assert.equal((await request(path, "PATCH", { paused: true })).status, 200);
     assert.equal((await request(path + "/check", "POST")).status, 409);

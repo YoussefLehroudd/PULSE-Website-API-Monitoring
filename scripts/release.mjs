@@ -44,6 +44,36 @@ await cf(project);
 await cf(root + "/d1/database/" + db + "/query", "POST", {
   sql: await readFile("migrations/0001.sql", "utf8"),
 });
+// Apply the additive incident migration once. Fail closed on partial schemas.
+const queryPath = root + "/d1/database/" + db + "/query";
+const columns = async (table) => {
+  const result = await cf(queryPath, "POST", {sql: "PRAGMA table_info(" + table + ")"});
+  return new Set(result[0].results.map((row) => row.name));
+};
+const required = {
+  monitors: ["confirmed_failure_at","confirmed_failures"],
+  checks: ["classification"],
+  hourly: ["inconclusive"],
+  daily: ["inconclusive"],
+  incidents: ["id","monitor","started","detected","resolved","reason","recovery_count"],
+  incident_events: ["id","incident","at","kind","detail"],
+};
+async function migrationState() {
+  let found = 0, expected = 0;
+  for (const [table, names] of Object.entries(required)) {
+    const actual = await columns(table);
+    for (const name of names) { expected++; if(actual.has(name)) found++; }
+  }
+  return {found, expected};
+}
+const before = await migrationState();
+if (before.found === 0) {
+  await cf(queryPath, "POST", {sql: await readFile("migrations/0002.sql","utf8")});
+} else if (before.found !== before.expected) {
+  throw Error("Partial incident migration detected; inspect D1 before publishing");
+}
+const after = await migrationState();
+if (after.found !== after.expected) throw Error("Incident schema verification failed");
 const form = new FormData();
 form.append(
   "metadata",

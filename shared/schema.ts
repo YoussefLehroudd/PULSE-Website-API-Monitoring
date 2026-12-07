@@ -57,6 +57,7 @@ export type Monitor = Settings & {
 export type Bucket = {
   at: number;
   total: number;
+  inconclusive?: number;
   passed: number;
   latency: number;
   measured: number;
@@ -64,6 +65,7 @@ export type Bucket = {
 export type Check = {
   id: number;
   name: string;
+  classification?: "legacy" | "pass" | "unknown" | "http_failure";
   at: number;
   ok: number;
   ms: number | null;

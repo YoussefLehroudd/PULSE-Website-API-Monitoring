@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { harness } from "./harness.mjs";
+test("authenticated CRUD, leases, scheduling, verification and durable rollups", async () => {
+  let status = 200,
+    attempts = 0;
+  const { mf, db, key } = await harness({
+    outboundService: async (req) => {
+      const u = new URL(req.url);
+      if (u.hostname === "cloudflare-dns.com")
+        return Response.json({
+          Status: 0,
+          Answer:
+            u.searchParams.get("type") === "A"
+              ? [{ type: 1, data: "93.184.216.34" }]
+              : [],
+        });
+      attempts++;
+      return new Response("", { status });
+    },
+  });
+  let cookie = "";
+  async function request(
+    path,
+    method = "GET",
+    body,
+    origin = "https://pulse.test",
+  ) {
+    return mf.dispatchFetch("https://pulse.test/api/" + path, {
+      method,
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Cookie: cookie,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+  try {
+    assert.equal((await request("overview")).status, 401);
+    assert.equal(
+      (await request("login", "POST", { key }, "https://wrong.test")).status,
+      403,
+    );
+    assert.equal(
+      (await request("login", "POST", { key: "wrong" })).status,
+      401,
+    );
+    const login = await request("login", "POST", { key });
+    assert.equal(login.status, 200);
+    cookie = login.headers.get("set-cookie").split(";")[0];
+    const settings = {
+      name: "Integration fixture",
+      url: "https://pulse-fixture.pages.dev/",
+    };
+    const saved = await request("monitors", "POST", settings);
+    assert.equal(saved.status, 201);
+    const { id } = await saved.json(),
+      path = "monitors/" + id;
+    const pair = await Promise.all([
+      request(path + "/check", "POST"),
+      request(path + "/check", "POST"),
+    ]);
+    assert.deepEqual(pair.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(attempts, 1);
+    const worker = await mf.getWorker();
+    async function tick() {
+      await db
+        .prepare("UPDATE monitors SET checked=0,due=0 WHERE id=?")
+        .bind(id)
+        .run();
+      await worker.scheduled({ scheduledTime: Date.now(), cron: "* * * * *" });
+    }
+    status = 503;
+    await tick();
+    assert.equal(
+      (await db.prepare("SELECT status FROM monitors").first()).status,
+      "verifying",
+    );
+    await tick();
+    assert.equal(
+      (await db.prepare("SELECT status FROM monitors").first()).status,
+      "down",
+    );
+    status = 200;
+    await tick();
+    const stats = await (await request("overview?days=90")).json();
+    assert.equal(stats.series[0].total, 4);
+    assert.equal(stats.series[0].passed, 2);
+    assert.equal(stats.monitors[0].status, "online");
+    assert.equal((await request(path, "PATCH", { paused: true })).status, 200);
+    assert.equal((await request(path + "/check", "POST")).status, 409);
+    assert.equal(
+      (await request(path, "PUT", { ...settings, name: "Changed" })).status,
+      200,
+    );
+    assert.equal((await request(path, "PATCH", { paused: false })).status, 200);
+    assert.equal((await request(path, "DELETE")).status, 200);
+    assert.equal(
+      (await db.prepare("SELECT COUNT(*) n FROM checks").first()).n,
+      0,
+    );
+    assert.equal((await request("logout", "POST")).status, 200);
+    assert.equal((await request("overview")).status, 401);
+  } finally {
+    await mf.dispose();
+  }
+});

@@ -1,0 +1,15 @@
+# Phase 1 architecture
+
+Pages serves immutable Vite assets. Only /api/* requests enter a Pages Function, which forwards the original request through the private ENGINE service binding. Hono handles owner sessions and monitor configuration. No browser contacts D1 directly. One cron invokes the engine every minute independently of the web application.
+
+## Execution
+
+A due-time index selects up to three monitors per tick, with at most two in flight. A conditional UPDATE atomically acquires a 40-second lease. Manual runs share this mechanism and enforce a 15-second minimum spacing. An expiring daily counter reserves one observation before network I/O. First failure becomes verifying and is due again in one minute. A subsequent failure becomes down. A successful response restores online or degraded according to the latency threshold. Pause, edit and delete invalidate in-flight results through a lease token checked in the final transaction.
+
+## Statistics
+
+One D1 batch stores the observation, updates UTC hourly and daily counters, and schedules the next run. Availability is passed observations divided by all completed observations. Latency measures elapsed time through the HTTP status line or response headers, including DNS and TLS. The average excludes checks without an HTTP response. Dashboard windows use the current UTC hour/day and preceding calendar buckets. Recent activity is the latest 30 observations. Detailed history keeps the latest 100 per monitor visible and approximately 30 days stored, with bounded cleanup every ten minutes. Daily aggregates persist across raw-data cleanup. Deleting a monitor cascades to its statistics.
+
+## Capacity
+
+The workspace accepts 20 definitions and up to 2,880 planned observations daily (ten five-minute services). Paused definitions reserve capacity so they can resume safely. Manual checks and verification retries share the hard 3,600 daily reservation ceiling. At exhaustion a due monitor is deferred until the next UTC day. Ignored or missed slots never queue an unbounded backlog. Account-wide usage by other projects is outside this reservation. Free-tier exhaustion can interrupt monitoring.

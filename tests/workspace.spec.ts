@@ -1,0 +1,38 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+test("owner creates, checks, pauses and removes an endpoint", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByLabel("Owner access key")
+    .fill(readFileSync(".pulse/e2e-key", "utf8"));
+  await page.getByRole("button", { name: "Open workspace" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Service overview" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New monitor" }).click();
+  await page.getByLabel("Service name").fill("Browser fixture");
+  await page
+    .getByLabel("Public endpoint")
+    .fill("https://browser-fixture.pages.dev/");
+  await page.getByRole("button", { name: "Save monitor" }).click();
+  await page.getByRole("button", { name: /Browser fixture/ }).click();
+  await page.getByRole("button", { name: "Run check" }).click();
+  await expect(page.getByText("Check passed")).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByTitle("Activity", { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Activity", exact: true }),
+  ).toBeVisible();
+});

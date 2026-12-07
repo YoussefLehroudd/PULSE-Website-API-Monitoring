@@ -1,0 +1,21 @@
+# Development log
+
+## Phase 1 · deployed 2026-12-07
+
+Built the owner console, CRUD, manual execution, a shared scheduled engine, retry verification, pause/resume, upstream HTTP status and latency observations, D1 history, hourly/daily aggregates and retention. The interface has responsive navigation, light and dark modes, date filters, availability strips, a latency chart, recent activity and monitor configuration dialogs. No demo records are loaded into production.
+
+## Operating decisions
+
+- Single owner using a generated high-entropy access key. Production sessions remain server-revocable.
+- One five-minute monitor for the owner's portfolio and one for STOCKLY. The production preflight recorded failed portfolio probe attempts during TLS transport setup before a successful HTTP 200. These are probe observations and do not establish an actual site outage.
+- Use the native public fetch path for explicitly trusted owner DNS and constrained hosted tenant domains. Other origins use a numerical peer address. Edge TCP restrictions can prevent a check for a reachable custom-hostname site. See SECURITY.md.
+- Set the default five-minute interval, 2,880 planned checks/day, and a 3,600 hard daily ceiling. Cap batch size at three and concurrency at two.
+- Only Phase 1 functionality is enabled. Incident records, notifications and public status pages belong to later phases.
+
+## Resources and validation
+
+Repository YoussefLehroudd/PULSE-Website-API-Monitoring. Pages project pulse, Worker pulse-monitoring-engine, D1 pulse-db. Production URL https://pulse-8nd.pages.dev. The Cloudflare account owner verified Workers Free. Build and TypeScript checks passed. Thirty Vitest cases, one workerd/D1 integration scenario and one Playwright Chromium workflow passed. Browser coverage exercised owner sign-in, monitor creation, manual execution, pause, delete and mobile navigation against an isolated D1 database. Production accepted owner login and monitor creation, rejected anonymous API access and returned real HTTP 200 observations from both monitored services.
+
+## Next phase
+
+Evaluate incident lifecycle and recovery events using the verified monitoring data. Custom domain configuration is scheduled for Phase 4. The release workflow can be enabled for future deploys with repository-scoped credentials documented in DEPLOYMENT.md.

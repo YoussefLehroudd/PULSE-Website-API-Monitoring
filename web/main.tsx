@@ -1,0 +1,764 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Activity,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Clock3,
+  Globe2,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MonitorDot,
+  Moon,
+  Plus,
+  Radio,
+  Search,
+  Sun,
+  Timer,
+  X,
+} from "lucide-react";
+import { motion } from "motion/react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type {
+  Monitor,
+  Overview,
+  Settings,
+  Check as Observation,
+} from "../shared/schema";
+import "./style.css";
+import { periods, Availability } from "./availability";
+const stamp = (n: number | null) =>
+  n ? new Date(n * 1000).toLocaleString() : "Awaiting check";
+async function api<T = unknown>(path: string, method = "GET", body?: unknown) {
+  const r = await fetch("/api/" + path, {
+    method,
+    headers: method === "GET" ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) {
+    if (r.status === 401 && path !== "login")
+      window.dispatchEvent(new Event("signed-out"));
+    throw Error(
+      ((await r.json().catch(() => ({}))) as { error?: string }).error ??
+        "Connection failed",
+    );
+  }
+  return r.json() as Promise<T>;
+}
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/pulse.svg" alt="" />
+      PULSE
+    </div>
+  );
+}
+function Login({ done }: { done: () => void }) {
+  const [key, set] = useState(""),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false);
+  return (
+    <main className="login">
+      <section>
+        <Brand />
+        <div className="loginMark">
+          <Radio size={34} />
+        </div>
+        <h1>Owner sign-in</h1>
+        <p>Open your monitoring workspace.</p>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            wait(true);
+            try {
+              await api("login", "POST", { key });
+              done();
+            } catch (e) {
+              err((e as Error).message);
+            } finally {
+              wait(false);
+            }
+          }}
+        >
+          <label>
+            Owner access key
+            <input
+              autoFocus
+              required
+              type="password"
+              autoComplete="current-password"
+              value={key}
+              onChange={(e) => set(e.target.value)}
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            Open workspace <ArrowRight size={16} />
+          </button>
+        </form>
+      </section>
+    </main>
+  );
+}
+function Dialog({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={ref} onCancel={close}>
+      <header>
+        <h2>{title}</h2>
+        <button aria-label="Close" onClick={close}>
+          <X size={16} />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+const defaults: Settings = {
+  name: "",
+  url: "",
+  interval: 5,
+  method: "GET",
+  expected: 200,
+  slow: 1500,
+};
+function Editor({
+  item,
+  close,
+  done,
+}: {
+  item: Partial<Monitor>;
+  close: () => void;
+  done: () => void;
+}) {
+  const [v, set] = useState({ ...defaults, ...item }),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false);
+  return (
+    <Dialog title={item.id ? "Edit monitor" : "New monitor"} close={close}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          wait(true);
+          try {
+            await api(
+              "monitors" + (item.id ? "/" + item.id : ""),
+              item.id ? "PUT" : "POST",
+              v,
+            );
+            done();
+          } catch (e) {
+            err((e as Error).message);
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <label>
+          Service name
+          <input
+            autoFocus
+            maxLength={64}
+            required
+            value={v.name}
+            onChange={(e) => set({ ...v, name: e.target.value })}
+            placeholder="Portfolio"
+          />
+        </label>
+        <label>
+          Public endpoint
+          <input
+            type="url"
+            required
+            value={v.url}
+            onChange={(e) => set({ ...v, url: e.target.value })}
+            placeholder="https://www.example.com/health"
+          />
+        </label>
+        <div className="pair">
+          <label>
+            Method
+            <select
+              value={v.method}
+              onChange={(e) =>
+                set({ ...v, method: e.target.value as Settings["method"] })
+              }
+            >
+              <option>GET</option>
+              <option>HEAD</option>
+            </select>
+          </label>
+          <label>
+            Interval
+            <select
+              value={v.interval}
+              onChange={(e) =>
+                set({ ...v, interval: +e.target.value as Settings["interval"] })
+              }
+            >
+              {[1, 5, 10, 15, 30, 60].map((n) => (
+                <option key={n} value={n}>
+                  {n} min
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Expected HTTP status
+            <input
+              required
+              type="number"
+              min={200}
+              max={599}
+              value={v.expected}
+              onChange={(e) => set({ ...v, expected: +e.target.value })}
+            />
+          </label>
+          <label>
+            Slow above (ms)
+            <input
+              required
+              type="number"
+              min={50}
+              max={30000}
+              value={v.slow}
+              onChange={(e) => set({ ...v, slow: +e.target.value })}
+            />
+          </label>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          Save monitor
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+const badge = (m: Monitor) => (
+  <span className={"badge " + (m.paused ? "paused" : m.status)}>
+    {m.paused ? "paused" : m.status}
+  </span>
+);
+function Observations({ rows }: { rows: Observation[] }) {
+  return rows.length ? (
+    <div>
+      {rows.map((r) => (
+        <div className="row" key={r.id}>
+          <span className={"dot " + (r.ok ? "online" : "down")} />
+          <div className="grow">
+            <b>{r.name ?? (r.ok ? "Check passed" : "Check failed")}</b>
+            <small>{stamp(r.at)}</small>
+          </div>
+          <code>{r.error ?? "HTTP " + r.code}</code>
+          <span>{r.ms === null ? "—" : r.ms + " ms"}</span>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="empty">
+      Check results will appear here after the first run.
+    </div>
+  );
+}
+function Details({
+  m,
+  close,
+  edit,
+  refresh,
+  toast,
+}: {
+  m: Monitor;
+  close: () => void;
+  edit: () => void;
+  refresh: () => Promise<void>;
+  toast: (s: string) => void;
+}) {
+  const [rows, set] = useState<Observation[]>([]),
+    [busy, wait] = useState(false),
+    [error, err] = useState(""),
+    [deleting, confirm] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api<Observation[]>("monitors/" + m.id + "/history")
+      .then((v) => active && set(v))
+      .catch((e) => active && err(e.message));
+    return () => {
+      active = false;
+    };
+  }, [m.id, m.checked]);
+  async function act(method: string, path: string, body?: unknown) {
+    wait(true);
+    err("");
+    try {
+      await api("monitors/" + m.id + path, method, body);
+      await refresh();
+      toast("Monitor updated");
+      if (method === "DELETE") close();
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <Dialog title={m.name} close={close}>
+      {badge(m)}
+      <p className="url">{m.url}</p>
+      <div className="detailGrid">
+        {Object.entries({
+          "Last check": stamp(m.checked),
+          "Next check": m.paused ? "Paused" : stamp(m.due),
+          "HTTP status": m.code ?? "—",
+          "Response time": m.ms === null ? "—" : m.ms + " ms",
+          Schedule: m.interval + " min",
+          Request: m.method + " · expects " + m.expected,
+        }).map(([k, v]) => (
+          <div key={k}>
+            <small>{k}</small>
+            <b>{v}</b>
+          </div>
+        ))}
+      </div>
+      <div className="actions">
+        <button
+          disabled={busy || !!m.paused}
+          onClick={() => act("POST", "/check")}
+        >
+          Run check
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => act("PATCH", "", { paused: !m.paused })}
+        >
+          {m.paused ? "Resume" : "Pause"}
+        </button>
+        <button onClick={edit}>Edit</button>
+        <button
+          className="danger"
+          disabled={busy}
+          onClick={() => (deleting ? act("DELETE", "") : confirm(true))}
+        >
+          {deleting ? "Confirm deletion" : "Delete"}
+        </button>
+      </div>
+      {deleting && <small>Deletion also removes this monitor’s history.</small>}
+      {error && <p role="alert">{error}</p>}
+      <h3>Recent checks</h3>
+      <Observations rows={rows} />
+    </Dialog>
+  );
+}
+const nav = [
+  ["Overview", LayoutDashboard],
+  ["Monitors", MonitorDot],
+  ["Activity", Activity],
+] as const;
+function App() {
+  const [auth, sign] = useState<boolean | null>(null),
+    [data, set] = useState<Overview | null>(null),
+    [days, range] = useState(1),
+    [page, view] = useState(location.hash.slice(1) || "Overview"),
+    [collapsed, collapse] = useState(false),
+    [light, theme] = useState(localStorage.theme === "light"),
+    [editor, edit] = useState<Partial<Monitor> | null>(null),
+    [selected, select] = useState(""),
+    [filter, search] = useState(""),
+    [status, filterStatus] = useState("all"),
+    [error, err] = useState(""),
+    [message, toast] = useState("");
+  const generation = useRef(0);
+  async function refresh() {
+    const ticket = ++generation.current;
+    try {
+      const v = await api<Overview>("overview?days=" + days);
+      if (ticket === generation.current) {
+        set(v);
+        sign(true);
+        err("");
+      }
+    } catch (e) {
+      if (ticket === generation.current) err((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    const out = () => {
+      generation.current++;
+      sign(false);
+      set(null);
+      select("");
+      edit(null);
+      err("");
+    };
+    window.addEventListener("signed-out", out);
+    return () => window.removeEventListener("signed-out", out);
+  }, []);
+  useEffect(() => {
+    if (auth === false) return;
+    void refresh();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 60000);
+    return () => {
+      clearInterval(t);
+      generation.current++;
+    };
+  }, [days, auth]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    localStorage.theme = light ? "light" : "dark";
+  }, [light]);
+  useEffect(() => {
+    const go = () => view(location.hash.slice(1) || "Overview");
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+  useEffect(() => {
+    if (message) {
+      const t = setTimeout(() => toast(""), 3200);
+      return () => clearTimeout(t);
+    }
+  }, [message]);
+  if (auth === false) return <Login done={() => sign(true)} />;
+  if (!data)
+    return (
+      <main className="login">
+        <section>
+          <Brand />
+          <p role="status">{error || "Loading workspace…"}</p>
+          {error ? (
+            <button onClick={refresh}>Retry</button>
+          ) : (
+            <div className="skeleton" />
+          )}
+        </section>
+      </main>
+    );
+  const monitors = data.monitors,
+    current = monitors.find((m) => m.id === selected),
+    sum = (key: "total" | "passed" | "latency" | "measured") =>
+      data.series.reduce((n, b) => n + b[key], 0);
+  const total = sum("total"),
+    passed = sum("passed"),
+    measured = sum("measured"),
+    active = monitors.filter((m) => !m.paused),
+    visible = monitors.filter(
+      (m) =>
+        (m.name + " " + m.url).toLowerCase().includes(filter.toLowerCase()) &&
+        (status === "all" || (m.paused ? "paused" : m.status) === status),
+    );
+  const series = periods(data.series, days);
+  return (
+    <div className={"shell " + (collapsed ? "compact" : "")}>
+      <aside>
+        <Brand />
+        <small className="sectionLabel">WORKSPACE</small>
+        <nav>
+          {nav.map(([name, Icon]) => (
+            <a
+              key={name}
+              href={"#" + name}
+              title={name}
+              className={page === name ? "chosen" : ""}
+            >
+              <Icon size={17} />
+              <span>{name}</span>
+            </a>
+          ))}
+        </nav>
+        <footer>
+          <button onClick={() => theme(!light)}>
+            {light ? <Moon /> : <Sun />}
+            <span>{light ? "Dark" : "Light"} theme</span>
+          </button>
+          <button
+            onClick={async () => {
+              try {
+                await api("logout", "POST");
+                sign(false);
+                set(null);
+              } catch (e) {
+                err((e as Error).message);
+              }
+            }}
+          >
+            <LogOut />
+            <span>Sign out</span>
+          </button>
+        </footer>
+      </aside>
+      <main className="content">
+        <div className="top">
+          <button
+            aria-label="Toggle navigation"
+            onClick={() => collapse(!collapsed)}
+          >
+            <Menu size={16} />
+          </button>
+          <span>Workspace</span>
+          <ChevronRight size={14} />
+          <b>{page}</b>
+          <span className="owner">Owner</span>
+        </div>
+        <motion.div
+          className="canvas"
+          key={page}
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <header className="heading">
+            <div>
+              <small className="sectionLabel">MONITORING</small>
+              <h1>{page === "Overview" ? "Service overview" : page}</h1>
+            </div>
+            <button className="primary" onClick={() => edit({})}>
+              <Plus size={16} />
+              New monitor
+            </button>
+          </header>
+          {error && (
+            <p role="alert">
+              {error} <button onClick={refresh}>Retry</button>
+            </p>
+          )}
+          {page === "Overview" && (
+            <>
+              <div className="period">
+                <h2>Workspace health</h2>
+                <select
+                  aria-label="Date range"
+                  value={days}
+                  onChange={(e) => range(+e.target.value)}
+                >
+                  {[1, 7, 30, 90].map((n) => (
+                    <option key={n} value={n}>
+                      {n === 1 ? "24 hours" : n + " days"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="metrics">
+                {[
+                  [
+                    Radio,
+                    "Availability",
+                    total ? ((100 * passed) / total).toFixed(2) + "%" : "—",
+                    total + " checks",
+                  ],
+                  [
+                    Timer,
+                    "Response time",
+                    measured
+                      ? Math.round(sum("latency") / measured) + " ms"
+                      : "—",
+                    "Mean time to status",
+                  ],
+                  [
+                    Globe2,
+                    "Online services",
+                    String(active.filter((m) => m.status === "online").length),
+                    active.length + " active monitors",
+                  ],
+                  [
+                    Activity,
+                    "Offline services",
+                    String(active.filter((m) => m.status === "down").length),
+                    active.filter((m) => m.status === "degraded").length +
+                      " degraded · " +
+                      (monitors.length - active.length) +
+                      " paused",
+                  ],
+                ].map(([I, k, v, s]) => {
+                  const Icon = I as typeof Radio;
+                  return (
+                    <article key={String(k)}>
+                      <small>
+                        <Icon size={15} />
+                        {String(k)}
+                      </small>
+                      <strong>{String(v)}</strong>
+                      <small>{String(s)}</small>
+                    </article>
+                  );
+                })}
+              </div>
+              <section className="panel chart">
+                <header>
+                  <h2>Response time</h2>
+                  <small>
+                    <i />
+                    Mean latency
+                  </small>
+                </header>
+                {data.series.length ? (
+                  <ResponsiveContainer width="100%" height={170}>
+                    <AreaChart
+                      data={series}
+                      margin={{ right: 20, left: 0, top: 12 }}
+                    >
+                      <CartesianGrid
+                        vertical={false}
+                        stroke="var(--border)"
+                        strokeDasharray="3 4"
+                      />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: "var(--muted)", fontSize: 11 }}
+                      />
+                      <YAxis
+                        width={55}
+                        unit=" ms"
+                        tick={{ fill: "var(--muted)", fontSize: 10 }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "var(--panel)",
+                          borderColor: "var(--border)",
+                        }}
+                      />
+                      <Area
+                        dataKey="ms"
+                        name="Mean latency"
+                        stroke="var(--accent)"
+                        fill="var(--tint)"
+                        dot={{ r: 3 }}
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="empty chartEmpty">
+                    <Activity />
+                    Waiting for the first measurement
+                  </div>
+                )}
+                <Availability series={series} />
+              </section>
+            </>
+          )}
+          {page !== "Activity" && (
+            <section className="panel">
+              <header>
+                <h2>
+                  Monitors <em>{monitors.length}</em>
+                </h2>
+                <div className="filters">
+                  <label>
+                    <Search size={14} />
+                    <input
+                      aria-label="Search monitors"
+                      value={filter}
+                      onChange={(e) => search(e.target.value)}
+                      placeholder="Find monitor"
+                    />
+                  </label>
+                  <select
+                    aria-label="Status filter"
+                    value={status}
+                    onChange={(e) => filterStatus(e.target.value)}
+                  >
+                    {[
+                      "all",
+                      "online",
+                      "degraded",
+                      "down",
+                      "verifying",
+                      "pending",
+                      "paused",
+                    ].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+              </header>
+              {visible.map((m) => (
+                <button
+                  className="monitor row"
+                  key={m.id}
+                  onClick={() => select(m.id)}
+                >
+                  <Globe2 size={19} />
+                  <div className="grow">
+                    <b>{m.name}</b>
+                    <small>{new URL(m.url).hostname}</small>
+                  </div>
+                  {badge(m)}
+                  <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+              {!visible.length && (
+                <div className="empty">
+                  <MonitorDot />
+                  {monitors.length
+                    ? "No matching services"
+                    : "Add your first website or API to start collecting measurements."}
+                </div>
+              )}
+            </section>
+          )}
+          {page !== "Monitors" && (
+            <section className="panel">
+              <header>
+                <h2>
+                  <Clock3 size={16} />
+                  Monitoring activity
+                </h2>
+              </header>
+              <Observations rows={data.recent} />
+            </section>
+          )}
+        </motion.div>
+      </main>
+      {editor && (
+        <Editor
+          item={editor}
+          close={() => edit(null)}
+          done={() => {
+            edit(null);
+            void refresh();
+            toast("Monitor saved");
+          }}
+        />
+      )}
+      {current && !editor && (
+        <Details
+          m={current}
+          close={() => select("")}
+          edit={() => edit(current)}
+          refresh={refresh}
+          toast={toast}
+        />
+      )}{" "}
+      {message && (
+        <div className="toast" role="status">
+          <Check size={16} />
+          {message}
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

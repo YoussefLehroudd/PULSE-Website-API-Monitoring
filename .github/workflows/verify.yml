@@ -1,0 +1,30 @@
+name: Verify and release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Deploy verified build to PULSE
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npm test
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run e2e
+      - if: inputs.publish
+        run: node scripts/release.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PULSE_CLOUDFLARE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PULSE_DB_ID: ${{ vars.PULSE_DB_ID }}

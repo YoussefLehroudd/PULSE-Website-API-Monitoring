@@ -139,6 +139,15 @@ if (!(await verifyAdvanced())) {
   if (!(await verifyAdvanced()))
     throw Error("Migration 0003 verification failed");
 }
+async function verifyUnique(table, expected) {
+ const indexes = await query("PRAGMA index_list(" + table + ")");
+ for (const index of indexes) {
+  if (!index.unique || index.partial || !/^\w+$/.test(index.name)) continue;
+  const cols = await query("PRAGMA index_info(" + index.name + ")");
+  if (JSON.stringify(cols.map(col => col.name)) === JSON.stringify(expected)) return;
+ }
+ throw Error("Missing unique constraint on " + table);
+}
 async function verifyNotifications() {
  const objects=["notification_events","notification_settings","notifications_recent","notifications_unread"];
  const names=new Set((await query("SELECT name FROM sqlite_master WHERE type IN ('table','index')")).map(r=>r.name));
@@ -151,6 +160,7 @@ async function verifyNotifications() {
  const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
  if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect notification index: "+index);
  }
+ await verifyUnique("notification_events", ["incident","kind","monitor","at"]);
  if((await query("SELECT id FROM notification_settings WHERE id=1")).length!==1)throw Error("Notification settings missing");
   return true;
  }
@@ -173,10 +183,9 @@ async function verifyDelivery(){
  const actual=(await query("PRAGMA index_info("+index+")")).map(r=>r.name);
  if(JSON.stringify(actual)!==JSON.stringify(keys))throw Error("Incorrect delivery index: "+index);
  }
- const unique=(await query("PRAGMA index_list(notification_deliveries)")).filter(r=>r.unique);
- let dedup=false;
- for(const row of unique){if(!/^\w+$/.test(row.name))continue;const keys=(await query("PRAGMA index_info("+row.name+")")).map(r=>r.name);if(JSON.stringify(keys)===JSON.stringify(["event_id","channel"]))dedup=true;}
- if(!dedup)throw Error("Missing outbox deduplication constraint");
+ await verifyUnique("notification_deliveries", ["event_id","channel"]);
+ const links = await query("PRAGMA foreign_key_list(notification_deliveries)");
+ if (!links.some(link => link.table === "notification_channels" && link.from === "channel" && link.to === "channel")) throw Error("Missing delivery channel reference");
  if((await query("SELECT channel FROM notification_channels WHERE channel IN ('email','telegram')")).length!==2)throw Error("Missing notification channel settings");
  return true;
  }

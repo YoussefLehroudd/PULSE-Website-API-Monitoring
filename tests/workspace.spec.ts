@@ -120,3 +120,34 @@ for(const width of [1440,390])test("channel settings at "+width+"px",async({page
  await form.getByRole("button",{name:"Clear credentials"}).click();
  await expect(form.getByText("Not configured")).toBeVisible();
 });
+
+test("workspace navigation, theme and focus across supported viewports", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/");
+  await page.getByLabel("Show key").click();
+  await expect(page.getByLabel("Owner access key")).toHaveAttribute("type", "text");
+  await page.getByLabel("Hide key").click();
+  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key", "utf8"));
+  await page.getByRole("button", {name:"Open workspace"}).click();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({width, height:850});
+    for (const theme of ["Light theme", "Dark theme"]) {
+      await page.getByRole("button", {name:theme, exact:true}).click();
+      for (const name of ["Overview","Monitors","Incidents","Maintenance","Groups","Activity","Notifications","Alert Settings"]) {
+        await page.getByTitle(name, {exact:true}).click();
+        await expect(page.getByRole("heading", {level:1})).toHaveText(name==="Overview"?"Service overview":name);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),name+" at "+width).toBe(true);
+      }
+    }
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", {name:"Delivery channels"})).toBeVisible();
+  await page.getByTitle("Monitors",{exact:true}).click();
+  const trigger = page.getByRole("button",{name:"New monitor"});
+  await trigger.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(errors).toEqual([]);
+});

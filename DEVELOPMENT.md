@@ -57,3 +57,7 @@ Adds Resend and Telegram channel settings, write-only AES-GCM credentials using 
 ## Phase 3D · verification fixes (not deployed)
 
 Run 47852158892 failed on TS2339 before tests. Corrected D1 count typing; Telegram retries only explicit HTTP 429, never ambiguous 5xx or transport outcomes. Added mocked delivery regression and desktop/mobile channel tests, strengthened migration checks. Original npm ci reported four high-severity advisories; audit details are collected in CI for review, not automatically force-upgraded. Release remains gated on verification.
+
+### Phase 3D release candidate
+
+Reproduced the zero-call provider failure in workerd. Manual redirect handling restores calls to both mocks. Added a concurrent scheduler regression for ambiguous Telegram leases, strengthened migration verification and made the dependency audit a release gate. Updated the Miniflare dependency overrides for sharp, undici and ws. The application shell, sign-in, channel forms and mobile layouts share revised surfaces and focus states. Alert Settings now resolves its encoded URL fragment on navigation and reload. Live external sends require owner-configured destinations.

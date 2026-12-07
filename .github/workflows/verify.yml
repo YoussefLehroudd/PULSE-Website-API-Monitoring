@@ -25,8 +25,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Dependency security audit (diagnostic)
-        run: npm audit --json || true
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
       - run: npm run build && npm test
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run e2e

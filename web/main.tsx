@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { NotificationBell, NotificationCenter, AlertSettings, useInbox } from "./notifications";
-import { Bell, Settings2 } from "lucide-react";
+import { Bell, Settings2, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Groups, Maintenance } from "./organization";
 import { MonitorEvidence } from "./monitor-evidence";
 import { Layers, CalendarClock } from "lucide-react";
@@ -25,7 +25,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
+
 import {
   Area,
   AreaChart,
@@ -70,7 +70,7 @@ function Brand() {
   );
 }
 function Login({ done }: { done: () => void }) {
-  const [key, set] = useState(""),
+  const [key, set] = useState(""), [visible, reveal] = useState(false),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
   return (
@@ -78,10 +78,10 @@ function Login({ done }: { done: () => void }) {
       <section>
         <Brand />
         <div className="loginMark">
-          <Radio size={34} />
+          <ShieldCheck size={22} />
         </div>
         <h1>Owner sign-in</h1>
-        <p>Open your monitoring workspace.</p>
+        <p>Enter your access key to open the workspace.</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -98,18 +98,18 @@ function Login({ done }: { done: () => void }) {
         >
           <label>
             Owner access key
-            <input
+            <span className="secretField"><input aria-label="Owner access key"
               autoFocus
               required
-              type="password"
+              type={visible ? "text" : "password"}
               autoComplete="current-password"
               value={key}
-              onChange={(e) => set(e.target.value)}
-            />
+              onChange={(e) => {set(e.target.value); err("");}}
+            /><button type="button" aria-label={visible ? "Hide key" : "Show key"} aria-pressed={visible} onClick={() => reveal(!visible)}>{visible ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span>
           </label>
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
-            Open workspace <ArrowRight size={16} />
+            {busy ? "Opening workspace…" : "Open workspace"} <ArrowRight size={16} />
           </button>
         </form>
       </section>
@@ -126,10 +126,12 @@ function Dialog({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef(document.activeElement);
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
-    return () => d.close();
+    const previous = opener.current;
+    return () => { d.close(); if(previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true}); };
   }, []);
   return (
     <dialog ref={ref} onCancel={close}>
@@ -700,7 +702,7 @@ function Incidents() {
               <p>{detail.incident.reason}</p>
               <h3>Timeline</h3>
               {detail.events.map((e) => (
-                <div className="row" key={e.id}>
+                <div className="row timelineEvent" key={e.id}>
                   <Clock3 size={15} />
                   <div className="grow">
                     <b>{e.kind.replaceAll("_", " ")}</b>
@@ -728,12 +730,15 @@ const nav = [
   ["Notifications", Bell],
   ["Alert Settings", Settings2],
 ] as const;
+function currentPage() {
+  return nav.find(([name]) => "#" + encodeURIComponent(name) === location.hash)?.[0] ?? "Overview";
+}
 function App() {
   const [auth, sign] = useState<boolean | null>(null),
     [data, set] = useState<Overview | null>(null),
     [days, range] = useState(1),
-    [page, view] = useState(location.hash.slice(1) || "Overview"),
-    [collapsed, collapse] = useState(false),
+    [page, view] = useState(currentPage),
+    [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
     [light, theme] = useState(localStorage.theme === "light"),
     [editor, edit] = useState<Partial<Monitor> | null>(null),
     [selected, select] = useState(""),
@@ -787,7 +792,7 @@ function App() {
     localStorage.theme = light ? "light" : "dark";
   }, [light]);
   useEffect(() => {
-    const go = () => view(location.hash.slice(1) || "Overview");
+    const go = () => view(currentPage());
     window.addEventListener("hashchange", go);
     return () => window.removeEventListener("hashchange", go);
   }, []);
@@ -857,24 +862,25 @@ function App() {
         <small className="sectionLabel">WORKSPACE</small>
         <nav>
           {nav.map(([name, Icon]) => (
+            <React.Fragment key={name}>{name === "Notifications" && <small className="sectionLabel navGroup">ALERTING</small>}
             <a
               key={name}
               href={"#" + name}
-              title={name}
+              title={name} aria-current={page === name ? "page" : undefined}
               className={page === name ? "chosen" : ""}
             >
               <Icon size={17} />
               <span>{name}</span>
-            </a>
+            </a></React.Fragment>
           ))}
         </nav>
         <footer>
-          <button onClick={() => theme(!light)}>
+          <button aria-label={light?"Dark theme":"Light theme"} title={light?"Dark theme":"Light theme"} onClick={() => theme(!light)}>
             {light ? <Moon /> : <Sun />}
             <span>{light ? "Dark" : "Light"} theme</span>
           </button>
           <button
-            onClick={async () => {
+            aria-label="Sign out" title="Sign out" onClick={async () => {
               try {
                 await api("logout", "POST");
                 sign(false);
@@ -893,31 +899,29 @@ function App() {
         <div className="top">
           <button
             aria-label="Toggle navigation"
-            onClick={() => collapse(!collapsed)}
+            aria-expanded={!collapsed}
+            onClick={() => {localStorage.sidebar=collapsed?"expanded":"compact"; collapse(!collapsed);}}
           >
             <Menu size={16} />
           </button>
           <span>Workspace</span>
           <ChevronRight size={14} />
           <b>{page}</b>
-          <span className="owner">Owner</span>
+          <div className="account"><button className="owner" popoverTarget="account-menu" aria-label="Owner account"><ShieldCheck size={14}/> Owner</button>
+            <div popover="auto" id="account-menu"><b>Owner workspace</b><a href="#Alert Settings" onClick={()=>document.getElementById("account-menu")?.hidePopover()}>Alert settings</a>
+              <button onClick={async()=>{try{await api("logout","POST");sign(false);set(null);}catch(e){err((e as Error).message);}}}>Sign out</button></div></div>
           <NotificationBell state={inbox} />
         </div>
-        <motion.div
-          className="canvas"
-          key={page}
-          initial={{ opacity: 0, y: 3 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <div className="canvas" key={page}>
           <header className="heading">
             <div>
-              <small className="sectionLabel">MONITORING</small>
+              <small className="sectionLabel">{["Notifications","Alert Settings"].includes(page) ? "ALERTING" : "MONITORING"}</small>
               <h1>{page === "Overview" ? "Service overview" : page}</h1>
             </div>
-            <button className="primary" onClick={() => edit({})}>
+            {["Overview","Monitors"].includes(page) && <button className="primary" onClick={() => edit({})}>
               <Plus size={16} />
               New monitor
-            </button>
+            </button>}
           </header>
           {error && (
             <p role="alert">
@@ -970,9 +974,9 @@ function App() {
                   ],
                   [
                     Activity,
-                    "Offline services",
-                    String(active.filter((m) => m.status === "down").length),
-                    active.filter((m) => m.status === "degraded").length +
+                    "Active incidents",
+                    String(data.activeIncidents ?? "—"),
+                    active.filter((m) => m.status === "down").length + " offline · " + active.filter((m) => m.status === "degraded").length +
                       " degraded · " +
                       (monitors.length - active.length) +
                       " paused",
@@ -1187,7 +1191,7 @@ function App() {
               <Observations rows={data.recent} />
             </section>
           )}
-        </motion.div>
+        </div>
       </main>
       {editor && (
         <Editor

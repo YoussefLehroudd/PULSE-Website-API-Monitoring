@@ -119,13 +119,12 @@ api.get("/api/overview", async (c) => {
     c.env.DB.prepare(
       "SELECT c.id,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC,c.id DESC LIMIT 30",
     ),
+    c.env.DB.prepare("SELECT id,name FROM monitor_groups ORDER BY name"),
+    c.env.DB.prepare("SELECT count(*) AS count FROM incidents WHERE resolved IS NULL"),
   ]);
   return c.json({
-    groups: (
-      await c.env.DB.prepare(
-        "SELECT id,name FROM monitor_groups ORDER BY name",
-      ).all()
-    ).results,
+    groups: rows[3].results,
+    activeIncidents: (rows[4].results[0] as { count: number }).count,
     monitors: rows[0].results,
     series: rows[1].results,
     recent: rows[2].results,

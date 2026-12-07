@@ -32,5 +32,10 @@ test("owner-only encrypted channel settings, bounded queue and mocked provider o
  await db.prepare("UPDATE counters SET count=50 WHERE key LIKE 'notify:email:%'").run();
  await db.prepare("INSERT INTO notification_deliveries(id,channel,revision,message,created,due) SELECT 'quota','email',revision,'fixture',unixepoch(),0 FROM notification_channels WHERE channel='email'").run();
  await tick();assert.equal(calls.length,3);assert.equal((await db.prepare("SELECT error FROM notification_deliveries WHERE id='quota'").first()).error,"Daily delivery limit reached");
+ // A scheduler backlog larger than the ten-row cleanup batch must never replay Telegram.
+ await db.prepare("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<15) INSERT INTO notification_deliveries(id,channel,revision,message,created,due,status,attempts) SELECT 'expired-'||n,'telegram',1,'fixture',unixepoch(),0,'sending',1 FROM seq").run();
+ await Promise.all([tick(),tick()]);
+ assert.equal(calls.length,3);
+ assert.equal((await db.prepare("SELECT count(*) n FROM notification_deliveries WHERE id LIKE 'expired-%' AND status='failed'").first()).n,15);
  }finally{await mf.dispose();}
 });

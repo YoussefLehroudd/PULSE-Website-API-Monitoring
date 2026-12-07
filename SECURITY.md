@@ -22,3 +22,5 @@ Favicons are optional and fetched only from native-fetch HTTPS hosts with fresh 
 
 ## Notification delivery
 Owner session and origin checks protect channel APIs. AES-GCM credentials use the existing HEADER_KEY with channel-specific associated data; neither token nor destination is returned. Fixed HTTPS provider endpoints reject redirects. Provider errors are sanitized. Resend retries use stable idempotency keys; Telegram retries explicit 429 only and fails closed on uncertain outcomes, including expired leases. In-flight sends cannot be revoked. Each channel has 50 attempts per UTC day; test requests are limited to one per five-minute window.
+
+Provider POST requests use fixed HTTPS endpoints with manual redirect handling. A redirect is terminal and its destination never receives credentials. An ambiguous Telegram outcome is terminal even if more expired leases exist than can be cleaned up in one pass. CI gates release on the full npm audit at high severity, including the local Workers emulator.

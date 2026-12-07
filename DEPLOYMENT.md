@@ -24,3 +24,5 @@ The existing workflow supports manual dispatch and a main-branch commit explicit
 
 ## Phase 3 release gate
 Verify branch CI before merging. Release validates migrations 0004/0005 object names, columns, indexes and ledger entries; partial schemas fail closed. Preserve existing HEADER_KEY and owner session bindings. Channels start disabled; configure only authorized sender/API key or bot token/chat ID through owner settings after release. Mocked acceptance is not evidence of real delivery. Verify production owner login and actual monitoring before reporting release complete.
+
+Phase 3D uses the existing release workflow. It checks the migration ledger, notification and outbox uniqueness, the channel foreign key and index column order before publishing. New external channels default to disabled. Configure a restricted Resend sending key and authorized sender/recipient or a Telegram bot and authorized chat in Alert Settings. A queued test consumes the same attempt budget as an incident alert. Provider acceptance is recorded separately from recipient delivery confirmation.

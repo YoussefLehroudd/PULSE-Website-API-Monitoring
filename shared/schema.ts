@@ -105,6 +105,7 @@ export type Check = {
   error: string | null;
 };
 export type Overview = {
+  activeIncidents: number;
   groups: { id: string; name: string }[];
   monitors: Monitor[];
   series: Bucket[];

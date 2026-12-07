@@ -24,3 +24,7 @@ Group statistics cover 30 UTC calendar days for current members. Detail distribu
 
 ## Phase 3 notifications
 Confirmed transitions persist inbox and unique event/channel outbox entries in the observation batch. Existing cron drains at most two jobs per invocation after monitoring, with lease-based claims, four attempts, one-hour expiry and 90-day terminal history. Channel revisions invalidate queued deliveries after settings changes. Provider calls are separate from monitoring capacity; no new cron or paid queue is required.
+
+### Phase 3D delivery and dashboard
+
+The cron dispatcher claims at most two jobs per pass. A pending job can be claimed once with a conditional update. After a lease expires only email is eligible for replay. Its delivery ID supplies the same Resend idempotency key on every attempt. Telegram leases with unknown outcomes are retired in batches of ten. The overview reads incident counts and project groups in its existing D1 batch.

@@ -47,7 +47,9 @@ export async function sendDelivery(job:Job, credentials:Record<string,string>, r
  const url=mail?"https://api.resend.com/emails":"https://api.telegram.org/bot"+credentials.token+"/sendMessage";
  const headers:Record<string,string>={"Content-Type":"application/json"};
  if(mail){headers.Authorization="Bearer "+credentials.token;headers["Idempotency-Key"]="pulse-"+job.id;}
- const response=await request(url,{method:"POST",headers,redirect:"error",signal:AbortSignal.timeout(8000),body:JSON.stringify(mail?{from:credentials.from,to:[credentials.to],subject:"PULSE monitoring alert",text:job.message}:{chat_id:credentials.chat,text:job.message})});
+ const safeMessage = job.message.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+ const html = `<div style="max-width:540px;margin:auto;padding:24px;font:16px/1.5 system-ui,sans-serif;color:#15221b"><strong style="color:#186544">PULSE</strong><hr><p>${safeMessage}</p></div>`;
+ const response=await request(url,{method:"POST",headers,redirect:"manual",signal:AbortSignal.timeout(8000),body:JSON.stringify(mail?{from:credentials.from,to:[credentials.to],subject:"PULSE monitoring alert",text:job.message,html}:{chat_id:credentials.chat,text:job.message})});
  const status=response.status;
  let ok=response.ok;
  if(!mail&&ok){const data=await response.json() as {ok?:boolean};ok=data.ok===true;}
@@ -58,10 +60,10 @@ export async function processDeliveries(env:Env){
  const db=env.DB,at=Math.floor(Date.now()/1000);
  // Never replay ambiguous Telegram sends after a worker crash.
  await db.prepare("UPDATE notification_deliveries SET status='failed',finished=?,error='Delivery outcome unknown',lease=NULL WHERE id IN (SELECT id FROM notification_deliveries WHERE status='sending' AND due<=? AND (channel='telegram' OR attempts>=4) LIMIT 10)").bind(at,at).run();
- const ids=await db.prepare("SELECT id FROM notification_deliveries WHERE status IN ('pending','sending') AND due<=? AND attempts<4 ORDER BY due LIMIT 2").bind(at).all<{id:string}>();
+ const ids=await db.prepare("SELECT id FROM notification_deliveries WHERE (status='pending' OR (status='sending' AND channel='email')) AND due<=? AND attempts<4 ORDER BY due LIMIT 2").bind(at).all<{id:string}>();
  for(const {id} of ids.results){
   const lease=crypto.randomUUID();
-  const job=await db.prepare("UPDATE notification_deliveries SET status='sending',lease=?,due=?,attempts=attempts+1 WHERE id=? AND status IN ('pending','sending') AND due<=? AND attempts<4 RETURNING *").bind(lease,at+120,id,at).first<Job>();
+  const job=await db.prepare("UPDATE notification_deliveries SET status='sending',lease=?,due=?,attempts=attempts+1 WHERE id=? AND (status='pending' OR (status='sending' AND channel='email')) AND due<=? AND attempts<4 RETURNING *").bind(lease,at+120,id,at).first<Job>();
   if(!job)continue;
   const config=await db.prepare("SELECT enabled,cipher,revision FROM notification_channels WHERE channel=?").bind(job.channel).first<Settings>();
   let status="failed",error:string|null=null,due=at;

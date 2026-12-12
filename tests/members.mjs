@@ -1,6 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "./harness.mjs";
+test("login throttling isolates source addresses while limiting guesses", async () => {
+  const { mf, key } = await harness();
+  const request = (path, body, ip) => mf.dispatchFetch("https://pulse.test/api/" + path, {
+    method: "POST",
+    headers: { Origin: "https://pulse.test", "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    body: JSON.stringify(body),
+  });
+  try {
+    const login = await request("login", { key }, "192.0.2.1");
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const invitation = await mf.dispatchFetch("https://pulse.test/api/members", {
+      method: "POST",
+      headers: { Origin: "https://pulse.test", "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({email: "throttle@example.com"}),
+    });
+    const { invite } = await invitation.json();
+    const email = "throttle@example.com", proof = "a".repeat(64);
+    assert.equal((await request("member-login", { email, proof, invite }, "192.0.2.2")).status, 200);
+    for (let i=0; i<10; i++)
+      assert.equal((await request("member-login", {email, proof: "b".repeat(64)}, "192.0.2.3")).status, 401);
+    assert.equal((await request("member-login", {email, proof: "b".repeat(64)}, "192.0.2.3")).status, 429);
+    assert.equal((await request("member-login", {email, proof}, "192.0.2.4")).status, 200);
+    for (let i=0; i<20; i++)
+      assert.equal((await request("member-login", {email: `missing${i}@example.com`, proof}, "192.0.2.5")).status, 401);
+    assert.equal((await request("member-login", {email: "another@example.com", proof}, "192.0.2.5")).status, 429);
+  } finally { await mf.dispose(); }
+});
 test("invitation, private monitoring, alert isolation and session revocation", async () => {
   const { mf, key, db } = await harness({
     outboundService: async (req) =>

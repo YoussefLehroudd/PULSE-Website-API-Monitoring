@@ -11,6 +11,11 @@ test("owner creates, checks, pauses and removes an endpoint", async ({
   await expect(
     page.getByRole("heading", { name: "Service overview" }),
   ).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Service health"})).toBeVisible();
+  await page.getByLabel("Date range").selectOption("7");
+  await expect(page.getByLabel("Date range")).toHaveValue("7");
+  await page.getByRole("link", {name:"Manage monitors"}).click();
+  await expect(page.getByRole("heading",{level:1})).toHaveText("Monitors");
   await page.getByRole("button", { name: "New monitor" }).click();
   await page.getByLabel("Service name").fill("Browser fixture");
   await page

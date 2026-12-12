@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
-import { Mail, Send } from "lucide-react";
+import { Mail, Send, Save, Trash2, RefreshCw, History } from "lucide-react";
 import { api } from "./api";
 type Channel = {
   channel: "email" | "telegram";
@@ -67,8 +67,8 @@ export function ChannelSettings() {
       </section>
       <section className="panel">
         <header>
-          <h2>Delivery history</h2>
-          <button type="button" onClick={() => void refresh()}>Refresh</button>
+          <h2><History size={17}/>Delivery history</h2>
+          <button type="button" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button>
         </header>
         {history.length ? (
           history.map((h) => (
@@ -187,7 +187,7 @@ function ChannelForm({
       )}
       <div className="filters">
         <button type="submit" className="primary" disabled={busy}>
-          Save channel
+          <Save size={15}/> Save channel
         </button>
         <button
           type="button"
@@ -198,14 +198,14 @@ function ChannelForm({
               report("Test queued. Refresh delivery history for the result.");
           }}
         >
-          Queue test notification
+          <Send size={15}/> Queue test notification
         </button>
         <button
           type="button"
           disabled={busy || !channel.configured}
           onClick={() => confirmClear.current?.showModal()}
         >
-          Clear credentials
+          <Trash2 size={15}/> Clear credentials
         </button>
       </div>
       {feedback && (

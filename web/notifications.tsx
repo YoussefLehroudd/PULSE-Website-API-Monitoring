@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Check, CheckCircle2, AlertCircle, RefreshCw, Settings2, X } from "lucide-react";
+import { Bell, CheckCheck, Save, Check, CheckCircle2, AlertCircle, RefreshCw, Settings2, X } from "lucide-react";
 import { ChannelSettings } from "./channel-settings";
 import { api } from "./api";
 
@@ -51,7 +51,7 @@ export function NotificationCenter({state}:{state:InboxState}){
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState("");
  const rows=(state.inbox?.events??[]).filter(n=>(filter==="all"||(filter==="unread"?!n.read_at:n.kind===filter))&&n.monitor_name.toLowerCase().includes(query.toLowerCase()));
  return <><div className="noticeSummary"><article><small>Unread</small><strong>{state.inbox?.unread??"—"}</strong></article><article><small>Recent alerts</small><strong>{state.inbox?.events.length??"—"}</strong></article><article><small>In-app alerts</small><strong>{state.inbox?state.inbox.settings.enabled?"Active":"Disabled":"—"}</strong></article></div>
- <section className="panel"><header><h2><Bell size={16}/> Alert history</h2><div className="filters"><input aria-label="Search notifications" placeholder="Find service" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Notification filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All alerts</option><option value="unread">Unread</option><option value="opened">Incidents</option><option value="resolved">Recoveries</option></select><button aria-label="Refresh notifications" onClick={()=>void state.refresh()}><RefreshCw size={14}/></button><button disabled={state.busy||!state.inbox?.unread} onClick={()=>void state.change("notifications/read-all")}>Mark all as read</button></div></header>
+ <section className="panel"><header><h2><Bell size={16}/> Alert history</h2><div className="filters"><input aria-label="Search notifications" placeholder="Find service" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Notification filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All alerts</option><option value="unread">Unread</option><option value="opened">Incidents</option><option value="resolved">Recoveries</option></select><button aria-label="Refresh notifications" onClick={()=>void state.refresh()}><RefreshCw size={14}/></button><button disabled={state.busy||!state.inbox?.unread} onClick={()=>void state.change("notifications/read-all")}><CheckCheck size={16}/> Mark all as read</button></div></header>
  {state.error&&<p role="alert">{state.error}</p>}
  {rows.length?rows.map(n=><NoticeRow key={n.id} n={n} state={state}/>):<div className="empty"><Bell size={25}/>{state.inbox?"No notifications in this view":"Loading notifications…"}</div>}
  <div className="noticeFoot"><small>Latest 100 alerts · retained for 90 days</small><a href="#Alert Settings">Alert settings</a></div></section></>;
@@ -65,5 +65,5 @@ export function AlertSettings({state}:{state:InboxState}){
  <label className="noticeToggle"><div><b>Incident alerts</b><small>Record alerts for newly confirmed service outages.</small></div><input type="checkbox" role="switch" aria-label="Incident alerts" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
  <label className="noticeToggle"><div><b>Recovery alerts</b><small>Notify when a confirmed incident resolves.</small></div><input type="checkbox" role="switch" aria-label="Recovery alerts" checked={recovery} disabled={!enabled} onChange={e=>setRecovery(e.target.checked)}/></label>
  {state.error&&<p role="alert">{state.error}</p>}
- <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}>Save preferences</button></form></section><ChannelSettings/></>;
+ <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}><Save size={16}/> Save preferences</button></form></section><ChannelSettings/></>;
 }

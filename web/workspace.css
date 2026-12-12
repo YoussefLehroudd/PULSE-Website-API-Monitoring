@@ -1,0 +1,962 @@
+/* Workspace palette and geometry */
+:root {
+  --blue: #86b9ff;
+  --violet: #c1a5ff;
+  --warning: #ffc267;
+  --success: #37d49d;
+  --soft: #152125;
+  --shadow: 0 2px 5px #0002;
+  --gutter: clamp(20px, 3vw, 56px);
+}
+:root[data-theme="light"] {
+  --ink: #152237;
+  --bg: #f5f7fa;
+  --side: white;
+  --border: #dfe5ec;
+  --muted: #59697d;
+  --accent: #007757;
+  --tint: #e3f7ef;
+  --blue: #2767cd;
+  --violet: #7545c6;
+  --warning: #a36300;
+  --success: #0bb383;
+  --soft: #f8fafc;
+  --shadow: 0 1px 2px #12243e08, 0 3px 8px #12243e04;
+}
+.shell .canvas {
+  max-width: 1720px;
+  padding: 30px var(--gutter) 56px;
+}
+@media (min-width: 1100px) {
+  .shell:not(.compact) {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+aside .brand {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  margin-bottom: 38px;
+  color: var(--ink);
+}
+aside nav {
+  display: grid;
+  gap: 4px;
+}
+aside nav a,
+aside footer button,
+.mobileDrawer nav a {
+  font-size: 14px;
+  gap: 12px;
+  min-height: 42px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+aside nav a svg,
+aside footer button svg {
+  width: 18px;
+  height: 18px;
+}
+aside nav a.chosen,
+.mobileDrawer a.chosen {
+  box-shadow: none;
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 630;
+}
+aside .sectionLabel {
+  font:
+    630 10.5px "Geist Variable",
+    sans-serif;
+  letter-spacing: 0.13em;
+}
+.navCount {
+  margin-left: auto;
+  font: 600 11px monospace;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 6px;
+}
+.top {
+  height: 64px;
+  background: var(--panel);
+  padding-inline: var(--gutter);
+  font-size: 14px;
+  gap: 13px;
+}
+.toolbar,
+.top .owner,
+.headActions,
+.healthChip,
+.distribution a,
+.ringLegend > div,
+button:not(.row),
+.withIcon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.toolbar {
+  margin-left: auto;
+  gap: 3px;
+}
+.top .account {
+  margin-left: 0;
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+}
+.top .owner {
+  font-size: 13px;
+  padding: 3px 7px;
+}
+.avatar,
+.metricIcon,
+.checkGlyph,
+.noticeIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+}
+.avatar {
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+}
+.syncing svg {
+  animation: turn 1s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.canvas .heading {
+  border: 0;
+  padding: 0;
+  margin: 0 0 23px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.heading h1 {
+  margin: 0;
+  font-size: clamp(27px, 2vw, 36px);
+  letter-spacing: -0.044em;
+}
+.healthChip {
+  font-size: 13px;
+  font-weight: 520;
+  margin-top: 7px;
+  gap: 6px;
+}
+.headActions {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+button:not(.row),
+input,
+select,
+.filters label {
+  border-radius: 8px;
+  font-size: 13px;
+  min-height: 37px;
+  font-weight: 510;
+}
+input[type="checkbox"] {
+  min-height: 0;
+  accent-color: var(--accent);
+}
+button:not(.row) {
+  justify-content: center;
+}
+button:not(.row) svg,
+.healthChip svg {
+  flex: none;
+}
+button:active:enabled:not(.row) {
+  transform: scale(0.985);
+}
+button.primary {
+  padding: 9px 16px;
+  box-shadow:
+    0 2px 3px #042c1912,
+    inset 0 0 0 1px #00855e33;
+}
+:root[data-theme="light"] button.primary {
+  background: #007b59 !important;
+  color: white;
+}
+:root[data-theme="light"] button.primary:hover:enabled {
+  background: #006749 !important;
+}
+.headActions > *:is(button),
+.headActions select {
+  font-size: 14px;
+  min-height: 41px;
+}
+.withIcon {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.withIcon > svg {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+  color: var(--muted);
+  z-index: 1;
+}
+select,
+.filters select {
+  appearance: none;
+  background: var(--panel)
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23748897' stroke-width='1.7' fill='none' stroke-linecap='round'/%3E%3C/svg%3E")
+    no-repeat right 9px center/16px;
+  padding: 7px 32px 7px 11px;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.withIcon select {
+  padding-left: 34px;
+}
+@supports (appearance: base-select) {
+  select,
+  .filters select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select::picker(select) {
+    background: var(--panel);
+    border-radius: 11px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px #0002;
+    color: var(--ink);
+    margin-block: 5px;
+    max-height: 45vh;
+  }
+  option {
+    border-radius: 6px;
+    padding: 9px 11px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  option:hover,
+  option:focus-visible {
+    background: var(--soft);
+  }
+  option:checked {
+    color: var(--accent);
+    background: var(--tint);
+  }
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}
+:is(select, input, button:not(.row), .filters label):hover {
+  border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+}
+.filters input {
+  font-size: 13px;
+  min-height: unset;
+}
+.filters label:has(input) {
+  background: var(--panel);
+  padding: 0 11px;
+  gap: 8px;
+}
+.panel,
+.metrics article,
+.metrics article:first-child,
+.noticeSummary article,
+.login section {
+  box-shadow: var(--shadow);
+  border-radius: 13px;
+}
+.panel {
+  margin-top: 18px;
+}
+.panel > header {
+  min-height: 60px;
+  padding: 14px 20px;
+  background: var(--panel);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+h2,
+h3 {
+  font-size: 16px;
+  font-weight: 630;
+}
+small {
+  font-size: 12px;
+}
+.metrics,
+.noticeSummary {
+  gap: 16px;
+}
+.metrics article,
+.noticeSummary article {
+  padding: 18px 20px;
+}
+.metrics article:first-child {
+  border-color: var(--border);
+}
+.metrics article > small:first-child {
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  font-weight: 550;
+  color: var(--ink);
+}
+.metrics strong,
+.noticeSummary strong {
+  display: block;
+  font-family: "Geist Variable", sans-serif;
+  font-weight: 610;
+  letter-spacing: -0.04em;
+  font-size: clamp(26px, 2.15vw, 35px);
+  line-height: 1.25;
+  margin: 12px 0 4px;
+}
+.metrics article:nth-child(2) {
+  --tone: var(--blue);
+}
+.metrics article:nth-child(3) {
+  --tone: var(--violet);
+}
+.metrics article:nth-child(4) {
+  --tone: var(--error);
+}
+.metricIcon {
+  color: var(--tone, var(--accent));
+  background: color-mix(in srgb, currentColor 11%, var(--panel));
+}
+.metrics .metricIcon svg {
+  color: inherit;
+}
+.analytics {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(307px, 1fr);
+  gap: 18px;
+}
+.analytics .panel {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.distribution,
+.healthRing {
+  display: flex;
+  flex-direction: column;
+}
+.distributionBody {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex: 1;
+  gap: 20px;
+  padding: 20px;
+}
+.healthRing {
+  flex: none;
+  width: clamp(114px, 9vw, 164px);
+  aspect-ratio: 1;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+}
+.healthRing svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 10;
+}
+.healthRing strong {
+  font-size: 30px;
+  line-height: 1.15;
+}
+.ringLegend {
+  flex: 1;
+  max-width: 240px;
+  min-width: 115px;
+}
+.ringLegend > div {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.ringLegend b {
+  margin-left: auto;
+  font-family: monospace;
+}
+.distribution a,
+.allActivity {
+  justify-content: center;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  padding: 14px;
+  color: var(--accent);
+  font-weight: 550;
+}
+/* Service inventory and observation log */
+.columnNames,
+.serviceLine .monitor.row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 126px 120px 113px 83px 17px;
+  gap: 12px;
+  align-items: center;
+  padding: 15px 20px;
+}
+.columnNames {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+  background: var(--soft);
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.columnNames span:first-child {
+  grid-column: 1/3;
+}
+.serviceLine {
+  align-items: center;
+}
+.monitor.row {
+  min-width: 0;
+  flex: 1;
+}
+.monitor .serviceGlyph {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.rowHistory {
+  justify-content: flex-start;
+  gap: 3px;
+}
+.rowHistory i {
+  width: 6px;
+  height: 22px;
+  border-radius: 2px;
+}
+.rowHistory [data-outcome="pass"] {
+  background: var(--success);
+}
+.rowUptime {
+  margin: 0;
+  text-align: left;
+  font-size: 13px;
+}
+.rowUptime small {
+  display: none;
+}
+.badge {
+  font:
+    550 12px "Geist Variable",
+    sans-serif;
+  text-transform: capitalize;
+  justify-self: start;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  background: color-mix(in srgb, currentColor 8%, var(--panel));
+}
+.row .latencyCell {
+  font-size: 13px;
+  background: none;
+  padding: 0;
+}
+.row,
+.noticeRow {
+  font-size: 14px;
+  padding: 14px 20px;
+  gap: 12px;
+}
+.row b,
+.noticeRow b {
+  font-weight: 600;
+}
+.row small,
+.noticeRow small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.checkGlyph,
+.noticeIcon {
+  background: color-mix(in srgb, currentColor 9%, var(--panel));
+}
+.checkGlyph.online,
+.healthChip.online {
+  color: var(--accent);
+}
+.empty {
+  min-height: 210px;
+  font-size: 14px;
+  gap: 13px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--accent) 4%, transparent),
+    transparent 64%
+  );
+}
+.empty > svg {
+  padding: 12px;
+  color: var(--accent);
+  box-shadow: 0 0 0 6px var(--soft);
+  background: var(--panel);
+}
+.inlineForm,
+.windowForm,
+.actions.bulk,
+.noticeFoot {
+  background: var(--soft);
+  padding: 16px 20px;
+}
+.filters,
+.inlineForm,
+.actions,
+.headActions {
+  gap: 9px;
+}
+.noticePopover,
+#account-menu,
+dialog {
+  border-radius: 14px;
+  box-shadow:
+    0 16px 55px #050e1d29,
+    0 2px 6px #050e1d12;
+}
+.noticeSettings,
+.channelGrid .noticeSettings {
+  padding: 20px;
+  gap: 14px;
+}
+.channelGrid .noticeSettings {
+  background: var(--soft);
+  border-radius: 12px;
+}
+.channelHead > svg {
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: 9px;
+  background: var(--tint);
+}
+.channelGrid form:nth-of-type(2) .channelHead > svg {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.noticeToggle {
+  border-radius: 10px;
+  padding: 14px;
+}
+.noticeToggle input {
+  flex: none;
+}
+.noticeSettings .filters {
+  flex-wrap: wrap;
+}
+dialog:not(.mobileDrawer) {
+  padding: clamp(16px, 2vw, 26px);
+  max-width: calc(100vw - 22px);
+}
+dialog::backdrop {
+  background: #030c18a8;
+}
+dialog h2 {
+  font-size: 20px;
+}
+dialog label,
+.windowForm label,
+.noticeSettings label {
+  font-size: 13px;
+  font-weight: 530;
+  min-width: 0;
+}
+dialog :is(input:not([type="checkbox"]), select),
+.noticeSettings input:not([type="checkbox"]) {
+  min-height: 41px;
+  min-width: 0;
+  background-color: var(--soft);
+}
+.advanced,
+.detailGrid > div,
+.microStats {
+  border-radius: 10px;
+  background: var(--soft);
+}
+.advanced summary {
+  font-weight: 580;
+  color: var(--accent);
+}
+.ownerLogin section {
+  box-shadow: 0 20px 75px #02180f15;
+  border-radius: 17px;
+}
+.ownerLogin .primary,
+.ownerLogin input {
+  min-height: 45px;
+  font-size: 15px;
+}
+@media (max-width: 1199px) {
+  .analytics {
+    grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  }
+  .distributionBody {
+    gap: 14px;
+    padding: 13px;
+  }
+  .metrics {
+    gap: 10px;
+  }
+  .metrics article {
+    padding: 14px;
+  }
+  .metrics article > small:first-child {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .metricIcon {
+    width: 29px;
+    height: 29px;
+  }
+  .columnNames,
+  .serviceLine .monitor.row {
+    grid-template-columns: 36px minmax(0, 1fr) 110px 93px 77px 16px;
+    gap: 8px;
+    padding-inline: 15px;
+  }
+  .columnNames span:nth-child(2),
+  .rowHistory {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .analytics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .healthRing {
+    width: 104px;
+  }
+  .ringLegend {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 22px;
+    max-width: 410px;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters {
+    flex-wrap: wrap;
+  }
+  .panel > header {
+    padding: 13px 15px;
+  }
+}
+@media (max-width: 800px) {
+  :root {
+    --gutter: 16px;
+  }
+  .shell .canvas {
+    padding-top: 20px;
+  }
+  .top {
+    height: 56px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .top button {
+    padding: 7px;
+  }
+  .shell aside nav a,
+  .shell aside footer button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .channelGrid .noticeSettings,
+  .noticeSettings,
+  .noticeRow,
+  .row,
+  .inlineForm,
+  .windowForm {
+    padding: 13px;
+  }
+}
+@media (max-width: 710px) {
+  .columnNames,
+  .rowUptime {
+    display: none;
+  }
+  .serviceLine .monitor.row {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    padding: 13px;
+  }
+  .serviceLine .monitor .grow {
+    min-width: 45%;
+  }
+  .monitor.row > svg {
+    display: none;
+  }
+  .monitor.row .latencyCell {
+    font-size: 12px;
+    max-width: none;
+  }
+  .ringLegend {
+    display: block;
+    max-width: 195px;
+  }
+  .top > span,
+  .top > svg,
+  .top .owner > svg {
+    display: none;
+  }
+  .top .owner {
+    font-size: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .top .account {
+    padding-left: 7px;
+  }
+  .top > b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .metrics article {
+    padding: 12px;
+  }
+  .metrics article > small:first-child {
+    display: grid;
+    gap: 7px;
+  }
+  .metrics strong {
+    font-size: 23px;
+    margin-top: 6px;
+  }
+  .metrics small {
+    font-size: 11px;
+  }
+  .headActions {
+    width: 100%;
+  }
+  .headActions:empty {
+    display: none;
+  }
+  .headActions select,
+  .headActions button.primary {
+    font-size: 12px;
+    min-height: 38px;
+  }
+  .headActions button.primary {
+    padding: 8px 10px;
+  }
+  .monitorPanel .filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+  .monitorPanel .filters label,
+  .monitorPanel .filters .withIcon:last-child {
+    grid-column: 1/-1;
+  }
+  .filters .withIcon select,
+  .filters label input {
+    width: 100%;
+    min-width: 0;
+  }
+  .row small {
+    font-size: 11px;
+  }
+  .noticeSummary {
+    gap: 7px;
+  }
+  .noticeSummary article {
+    padding: 10px;
+    min-width: 0;
+  }
+  .noticeSummary strong {
+    font-size: 19px;
+  }
+  .panel > header {
+    padding: 12px;
+  }
+  .observation {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .observation .checkGlyph {
+    width: 26px;
+    height: 26px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+}
+@media (max-width: 480px) {
+  :root {
+    --gutter: 10px;
+  }
+  .metrics {
+    gap: 8px;
+  }
+  .metrics article {
+    padding: 10px;
+  }
+  .metrics strong {
+    font-size: clamp(18px, 5.6vw, 24px);
+  }
+  .heading h1 {
+    font-size: 26px;
+  }
+  .heading .headActions {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .headActions .withIcon select {
+    padding-left: 30px;
+    padding-right: 23px;
+    background-position: right 5px center;
+  }
+  .chart header small {
+    font-size: 11px;
+  }
+  .monitor .serviceGlyph {
+    width: 29px;
+    height: 29px;
+  }
+  .monitor.row .grow {
+    flex-basis: calc(100% - 42px);
+  }
+  .monitor.row .badge {
+    margin-left: 38px;
+  }
+  .filters .withIcon select {
+    font-size: 12px;
+    padding-left: 9px;
+    padding-right: 24px;
+    background-position: right 5px center;
+  }
+  .filters .withIcon svg {
+    display: none;
+  }
+  .shell .canvas .heading {
+    margin-bottom: 15px;
+  }
+  .top {
+    gap: 5px;
+  }
+  .top button {
+    padding: 5px;
+  }
+  .top .toolbar {
+    gap: 0;
+  }
+  .healthRing {
+    width: 88px;
+  }
+  .healthRing strong {
+    font-size: 23px;
+  }
+  .distributionBody {
+    gap: 10px;
+  }
+  .ringLegend > div {
+    font-size: 12px;
+  }
+  .inlineForm,
+  .windowForm,
+  .noticeSettings,
+  .channelGrid .noticeSettings,
+  .noticeRow,
+  .actions.bulk {
+    padding: 10px;
+  }
+  .noticeSettings .filters button {
+    width: 100%;
+  }
+}
+@media (max-width: 369px) {
+  .headActions > .withIcon,
+  .headActions select,
+  .headActions button.primary {
+    width: 100%;
+  }
+  .metrics article > small:first-child {
+    font-size: 12px;
+  }
+  .observation .checkGlyph {
+    display: none;
+  }
+  .monitorPanel .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .distributionBody {
+    padding: 9px;
+  }
+}
+.noticeIcon.down {
+  color: var(--error);
+}
+aside footer button:not(.row) {
+  justify-content: flex-start;
+  gap: 12px;
+}
+aside .sectionLabel {
+  text-transform: uppercase;
+}
+.filters input:not(label input) {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  min-height: 37px;
+  padding: 7px 11px;
+}
+.filters label input {
+  width: 100%;
+}
+.filters label {
+  min-width: 0;
+}
+.incidentLine > svg:first-child,
+[data-page="Groups"] button.row > svg:first-child {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 9px;
+  box-sizing: content-box;
+  border-radius: 9px;
+}
+.incidentLine:has(.down) > svg:first-child {
+  color: var(--error);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+@media (max-width: 610px) {
+  .incidentLine {
+    display: grid;
+    grid-template-columns: 34px auto 1fr;
+    gap: 9px;
+  }
+  .incidentLine .grow {
+    grid-column: 2/-1;
+  }
+  .incidentLine .badge {
+    grid-column: 2;
+  }
+  .incidentLine code {
+    max-width: none;
+    justify-self: start;
+  }
+  .incidentLine svg:last-child {
+    display: none;
+  }
+}

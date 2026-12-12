@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 test("owner creates, checks, pauses and removes an endpoint", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page
     .getByLabel("Owner access key")
     .fill(readFileSync(".pulse/e2e-key", "utf8"));
@@ -40,7 +40,7 @@ test("mobile project organization and maintenance navigation", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page
     .getByLabel("Owner access key")
     .fill(readFileSync(".pulse/e2e-key", "utf8"));
@@ -75,7 +75,7 @@ test("mobile project organization and maintenance navigation", async ({
 });
 
 test("notification inbox and alert preferences",async({page})=>{
- await page.goto("/");
+ await page.goto("/dashboard");
  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
  await page.getByRole("button",{name:"Open workspace"}).click();
  await page.getByRole("button",{name:"Open notification inbox"}).click();
@@ -99,7 +99,7 @@ test("notification inbox and alert preferences",async({page})=>{
 
 for(const width of [1440,390])test("channel settings at "+width+"px",async({page})=>{
  await page.setViewportSize({width,height:900});
- await page.goto("/");
+ await page.goto("/dashboard");
  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
  await page.getByRole("button",{name:"Open workspace"}).click();
  await page.getByTitle("Alert Settings",{exact:true}).click();
@@ -116,21 +116,25 @@ for(const width of [1440,390])test("channel settings at "+width+"px",async({page
  await expect(form.getByLabel("Enabled")).toBeChecked();
  await expect(form.getByLabel("New API key")).toHaveValue("");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- page.once("dialog",d=>d.accept());
+
  await form.getByRole("button",{name:"Clear credentials"}).click();
+ const confirmation=page.getByRole("dialog",{name:"Clear channel credentials"});
+ await expect(confirmation).toBeVisible();
+ await expect(page.locator("body")).toHaveCSS("overflow","hidden");
+ await confirmation.getByRole("button",{name:"Remove credentials"}).click();
  await expect(form.getByText("Not configured")).toBeVisible();
 });
 
 test("workspace navigation, theme and focus across supported viewports", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByLabel("Show key").click();
   await expect(page.getByLabel("Owner access key")).toHaveAttribute("type", "text");
   await page.getByLabel("Hide key").click();
   await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key", "utf8"));
   await page.getByRole("button", {name:"Open workspace"}).click();
-  for (const width of [1440, 1024, 768, 390, 320]) {
+  for (const width of [1920, 1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({width, height:850});
     for (const theme of ["Light theme", "Dark theme"]) {
       await page.getByRole("button", {name:theme, exact:true}).click();
@@ -153,4 +157,43 @@ test("workspace navigation, theme and focus across supported viewports", async (
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test("public product tour stays isolated and leads to the secure workspace", async ({page})=>{
+  const apiCalls:string[]=[];
+  page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/api/"))apiCalls.push(r.url())});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  await expect(page.getByRole("heading",{level:1})).toContainText("Know before");
+  await expect(page.getByText("Demo data").first()).toBeVisible();
+  for(const width of [1920,1440,1024,768,390,320]){
+    await page.setViewportSize({width,height:850});
+    for(const next of ["light","dark"]){
+      await page.getByRole("button",{name:"Use "+next+" theme"}).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme",next);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    }
+  }
+  await page.getByRole("button",{name:"Navigation menu"}).click();
+  await page.getByRole("navigation").getByText("Product").click();
+  await page.getByRole("button",{name:/Storefront/}).click();
+  await expect(page.getByText("No incidents in sample")).toBeVisible();
+  await page.getByRole("button",{name:/Payments API/}).click();
+  await expect(page.getByText("HTTP 503 detected")).toBeVisible();
+  await page.getByRole("link",{name:"Explore Features"}).click();
+  await page.getByRole("button",{name:"Assertions"}).click();
+  await page.getByRole("button",{name:"Simulate failure"}).click();
+  await expect(page.getByText(/Unexpected response content/)).toBeVisible();
+  await page.getByRole("button",{name:"Simulate recovery"}).click();
+  await expect(page.getByText(/Assertion passed/)).toBeVisible();
+  expect(apiCalls).toEqual([]);
+  await page.getByRole("link",{name:"Open Dashboard"}).first().click();
+  await expect(page.getByLabel("Owner access key")).toBeVisible();
+  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+  await page.getByRole("button",{name:"Open workspace"}).click();
+  await page.getByRole("button",{name:"Toggle navigation"}).click();
+  await page.getByRole("dialog").getByText("Notifications",{exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Alert history"})).toBeVisible();
+  await page.goto("/#Alert%20Settings");
+  await expect(page.getByRole("heading",{name:"Delivery channels"})).toBeVisible();
 });

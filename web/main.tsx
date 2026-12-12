@@ -63,10 +63,10 @@ function ServiceMark({ m }: { m: Monitor }) {
 }
 function Brand() {
   return (
-    <div className="brand">
+    <a href="/" className="brand" aria-label="PULSE home">
       <img src="/pulse.svg" alt="" />
       PULSE
-    </div>
+    </a>
   );
 }
 function Login({ done }: { done: () => void }) {
@@ -74,7 +74,7 @@ function Login({ done }: { done: () => void }) {
     [error, err] = useState(""),
     [busy, wait] = useState(false);
   return (
-    <main className="login">
+    <main className="login ownerLogin">
       <section>
         <Brand />
         <div className="loginMark">
@@ -134,7 +134,7 @@ function Dialog({
     return () => { d.close(); if(previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true}); };
   }, []);
   return (
-    <dialog ref={ref} onCancel={close}>
+    <dialog aria-label={title} ref={ref} onCancel={close}>
       <header>
         <h2>{title}</h2>
         <button aria-label="Close" onClick={close}>
@@ -381,7 +381,7 @@ function Observations({ rows }: { rows: Observation[] }) {
   return rows.length ? (
     <div>
       {rows.map((r) => (
-        <div className="row" key={r.id}>
+        <div className="row observation" key={r.id}>
           <span
             className={
               "dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")
@@ -739,6 +739,7 @@ function App() {
     [days, range] = useState(1),
     [page, view] = useState(currentPage),
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
+    [drawer, showDrawer] = useState(false),
     [light, theme] = useState(localStorage.theme === "light"),
     [editor, edit] = useState<Partial<Monitor> | null>(null),
     [selected, select] = useState(""),
@@ -749,6 +750,15 @@ function App() {
     [status, filterStatus] = useState("all"),
     [error, err] = useState(""),
     [message, toast] = useState("");
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = drawerRef.current;
+    if (drawer && dialog) dialog.showModal();
+    else dialog?.close();
+    const closeOnResize = () => { if (innerWidth > 800) showDrawer(false); };
+    window.addEventListener("resize", closeOnResize);
+    return () => window.removeEventListener("resize", closeOnResize);
+  }, [drawer]);
   const inbox = useInbox(auth === true, data);
   const generation = useRef(0);
   async function refresh() {
@@ -860,13 +870,13 @@ function App() {
       <aside>
         <Brand />
         <small className="sectionLabel">WORKSPACE</small>
-        <nav>
+        <nav aria-label="Workspace">
           {nav.map(([name, Icon]) => (
             <React.Fragment key={name}>{name === "Notifications" && <small className="sectionLabel navGroup">ALERTING</small>}
             <a
               key={name}
               href={"#" + name}
-              title={name} aria-current={page === name ? "page" : undefined}
+              aria-label={name} title={name} aria-current={page === name ? "page" : undefined}
               className={page === name ? "chosen" : ""}
             >
               <Icon size={17} />
@@ -895,15 +905,21 @@ function App() {
           </button>
         </footer>
       </aside>
+      <dialog className="mobileDrawer" ref={drawerRef} aria-label="Workspace menu" onCancel={()=>showDrawer(false)}>
+        <header><Brand/><button aria-label="Close navigation" onClick={()=>showDrawer(false)}><X size={18}/></button></header>
+        <nav aria-label="Pages">{nav.map(([name,Icon])=><a key={name} href={"#"+name} className={page===name?"chosen":""} onClick={()=>showDrawer(false)}><Icon size={17}/>{name}</a>)}</nav>
+        <button onClick={()=>theme(!light)}>{light?"Dark":"Light"} theme</button>
+      </dialog>
       <main className="content">
         <div className="top">
           <button
             aria-label="Toggle navigation"
-            aria-expanded={!collapsed}
-            onClick={() => {localStorage.sidebar=collapsed?"expanded":"compact"; collapse(!collapsed);}}
+            aria-expanded={window.innerWidth<=800 ? drawer : !collapsed}
+            onClick={() => {if(window.innerWidth<=800){showDrawer(true);return;}localStorage.sidebar=collapsed?"expanded":"compact"; collapse(!collapsed);}}
           >
             <Menu size={16} />
           </button>
+          <a className="homeLink" href="/">PULSE</a>
           <span>Workspace</span>
           <ChevronRight size={14} />
           <b>{page}</b>
@@ -1035,7 +1051,9 @@ function App() {
                         name="Mean latency"
                         stroke="var(--accent)"
                         fill="var(--tint)"
-                        dot={{ r: 3 }}
+                        dot={{ r: 2 }}
+                        strokeWidth={2}
+                        activeDot={{r: 4}}
                         isAnimationActive={false}
                       />
                     </AreaChart>
@@ -1165,7 +1183,7 @@ function App() {
                         {m.tags ? " · " + m.tags : ""}
                       </small>
                     </div>
-                    <div className="rowHistory" aria-label="Recent observations">{data.recent.filter(r=>r.monitor===m.id).slice(0,12).reverse().map(r=><i key={r.id} title={stamp(r.at)+" · "+(r.maintenance?"Maintenance":r.classification??"Unknown")} data-outcome={r.maintenance||r.classification==="unknown"?"unknown":r.ok?"pass":"fail"}/>)}</div>
+                    <div className="rowHistory" role="group" aria-label="Recent observations">{data.recent.filter(r=>r.monitor===m.id).slice(0,12).reverse().map(r=><i key={r.id} title={stamp(r.at)+" · "+(r.maintenance?"Maintenance":r.classification??"Unknown")} data-outcome={r.maintenance||r.classification==="unknown"?"unknown":r.ok?"pass":"fail"}/>)}</div>
                     <span className="rowUptime" title="30-day conclusive availability">{m.uptime30==null?"—":m.uptime30.toFixed(2)+"%"}<small>30-day uptime</small></span>
                     {badge(m)}
                     <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
@@ -1191,7 +1209,7 @@ function App() {
                   Monitoring activity
                 </h2>
               </header>
-              <Observations rows={data.recent} />
+              <Observations rows={page==="Overview" ? data.recent.slice(0,5) : data.recent} />{page==="Overview" && data.recent.length>5 && <a href="#Activity" className="allActivity">View all activity <ArrowRight size={14}/></a>}
             </section>
           )}
         </div>

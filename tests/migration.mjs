@@ -51,3 +51,16 @@ test("0005 outbox deduplicates incident channel and starts disabled",()=>{
  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
  }finally{db.close();}
 });
+test("0006 keeps existing sessions and monitoring private to the owner",()=>{
+ const db=new DatabaseSync(":memory:");
+ const sql=n=>readFileSync("migrations/000"+n+".sql","utf8");
+ try{
+ for(let i=1;i<=5;i++)db.exec(sql(i));
+ db.exec("INSERT INTO sessions VALUES('existing',123);INSERT INTO monitors(id,name,url,interval,method,expected,slow,due) VALUES('m','Owner','https://example.org',5,'GET',200,500,0);INSERT INTO monitor_groups VALUES('g','Private');INSERT INTO maintenance_windows VALUES('w','Owner',1,2)");
+ db.exec(sql(6));
+ for(const table of ["sessions","monitors","monitor_groups","maintenance_windows"])assert.equal(db.prepare("SELECT account FROM "+table).get().account,"owner");
+ assert.throws(()=>db.exec(sql(6)));
+ assert.equal(db.prepare("SELECT count(*) n FROM pulse_migrations WHERE version=6").get().n,1);
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
+ }finally{db.close()}
+});

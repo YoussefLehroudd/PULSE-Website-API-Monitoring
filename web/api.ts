@@ -9,7 +9,7 @@ export async function api<T = unknown>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.ok) {
-    if (r.status === 401 && path !== "login")
+    if (r.status === 401 && path !== "login" && path!=="member-login")
       window.dispatchEvent(new Event("signed-out"));
     throw Error(
       ((await r.json().catch(() => ({}))) as { error?: string }).error ??

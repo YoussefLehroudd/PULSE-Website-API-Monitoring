@@ -28,16 +28,17 @@ export async function run(
   manual = false,
   trustedHosts = "",
   secret = "",
+  account?:string,
 ) {
   const at = now(),
     token = crypto.randomUUID();
   const m = await db
     .prepare(
-      "UPDATE monitors SET lease=?,lease_until=? WHERE id=? AND paused=0 AND lease_until<=? AND (? OR due<=?) AND (checked IS NULL OR checked<=? - CASE WHEN method='POST' THEN 300 ELSE 15 END) RETURNING *",
+      "UPDATE monitors SET lease=?,lease_until=? WHERE id=? AND (? IS NULL OR account=?) AND (account='owner' OR EXISTS(SELECT 1 FROM members WHERE members.id=monitors.account AND disabled=0 AND verifier IS NOT NULL)) AND paused=0 AND lease_until<=? AND (? OR due<=?) AND (checked IS NULL OR checked<=? - CASE WHEN method='POST' THEN 300 ELSE 15 END) RETURNING *",
     )
-    .bind(token, at + 40, id, at, +manual, at, at)
+    .bind(token, at + 40, id,account??null,account??null, at, +manual, at, at)
     .first<
-      Monitor & {
+      Monitor & {account:string;
         failures: number;
         confirmed_failures: number;
         confirmed_failure_at: number | null;
@@ -153,11 +154,13 @@ export async function run(
   if (!maintenance && ((!active && next.status === "down") ||
       (active && r.ok && active.recovery_count + 1 >= (m.recoveries_needed ?? 2)))) {
     const kind = active ? "resolved" : "opened";
+    const member=m.account!=="owner";
     incidentWrites.push(stmt(
+      member?"INSERT INTO member_events(account,incident,monitor,monitor_name,kind,at) SELECT m.account,i.id,m.id,m.name,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor JOIN members s ON s.id=m.account WHERE m.id=? AND m.lease=? AND s.enabled=1 AND (?='opened' OR s.recovery=1) AND ((?='opened' AND i.detected=? AND i.resolved IS NULL) OR (?='resolved' AND i.id=? AND i.resolved=?)) ON CONFLICT DO NOTHING":
       "INSERT INTO notification_events(incident,monitor,monitor_name,kind,at) SELECT i.id,m.id,m.name,?,? FROM incidents i JOIN monitors m ON m.id=i.monitor JOIN notification_settings s ON s.id=1 WHERE m.id=? AND m.lease=? AND s.enabled=1 AND (?='opened' OR s.recovery=1) AND ((?='opened' AND i.detected=? AND i.resolved IS NULL) OR (?='resolved' AND i.id=? AND i.resolved=?)) ON CONFLICT DO NOTHING",
       kind,at,id,token,kind,kind,at,kind,active?.id??0,at
     ));
-    incidentWrites.push(stmt("INSERT INTO notification_deliveries(id,event_id,channel,revision,message,created,due) SELECT lower(hex(randomblob(16))),n.id,c.channel,c.revision,'PULSE: ' || n.monitor_name || CASE n.kind WHEN 'opened' THEN ' — confirmed outage' ELSE ' — recovered' END,n.at,n.at FROM notification_events n JOIN monitors m ON m.id=n.monitor CROSS JOIN notification_channels c WHERE n.monitor=? AND m.lease=? AND n.kind=? AND n.at=? AND c.enabled=1 AND c.cipher IS NOT NULL ON CONFLICT(event_id,channel) DO NOTHING",id,token,kind,at));
+    if(!member)incidentWrites.push(stmt("INSERT INTO notification_deliveries(id,event_id,channel,revision,message,created,due) SELECT lower(hex(randomblob(16))),n.id,c.channel,c.revision,'PULSE: ' || n.monitor_name || CASE n.kind WHEN 'opened' THEN ' — confirmed outage' ELSE ' — recovered' END,n.at,n.at FROM notification_events n JOIN monitors m ON m.id=n.monitor CROSS JOIN notification_channels c WHERE n.monitor=? AND m.lease=? AND n.kind=? AND n.at=? AND c.enabled=1 AND c.cipher IS NOT NULL ON CONFLICT(event_id,channel) DO NOTHING",id,token,kind,at));
   }
   await db.batch([
     stmt(
@@ -212,7 +215,7 @@ export async function tick(
   const at = Math.floor(time / 1000);
   const due = await db
     .prepare(
-      "SELECT id FROM monitors WHERE paused=0 AND due<=? AND lease_until<=? ORDER BY due LIMIT 3",
+      "SELECT id FROM monitors WHERE (account='owner' OR EXISTS(SELECT 1 FROM members WHERE members.id=monitors.account AND disabled=0 AND verifier IS NOT NULL)) AND paused=0 AND due<=? AND lease_until<=? ORDER BY due LIMIT 3",
     )
     .bind(at, at)
     .all<{ id: string }>();
@@ -231,6 +234,7 @@ export async function tick(
         )
         .bind(at - 30 * 86400),
       db.prepare("DELETE FROM hourly WHERE hour<?").bind(at - 2 * 86400),
+      db.prepare("DELETE FROM member_events WHERE id IN (SELECT id FROM member_events WHERE at<? LIMIT 48)").bind(at-90*86400),
       db.prepare("DELETE FROM sessions WHERE expires<=?").bind(at),
       db.prepare("DELETE FROM counters WHERE expires<=?").bind(at),
       db.prepare("DELETE FROM audit WHERE at<?").bind(at - 90 * 86400),

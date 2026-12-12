@@ -1,3 +1,4 @@
+import {ownerOnly} from "./accounts";
 import { Hono } from "hono";
 import { seal, unseal } from "./headers";
 import { reserve, type Env } from "./engine";
@@ -8,11 +9,11 @@ type Settings = {enabled:number;cipher:string|null;revision:number};
 const valid = (s:string):s is Channel => s==="email" || s==="telegram";
 const email = (s:unknown):s is string => typeof s==="string" && s.length<=254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 export const retryDelay = (attempt:number) => [60,300,900][attempt-1] ?? 900;
-delivery.get("/notification-channels",async c=>{
+delivery.get("/notification-channels",ownerOnly,async c=>{
  const rows=await c.env.DB.prepare("SELECT channel,enabled,cipher IS NOT NULL AS configured FROM notification_channels ORDER BY channel").all();
  return c.json(rows.results);
 });
-delivery.put("/notification-channels/:channel",async c=>{
+delivery.put("/notification-channels/:channel",ownerOnly,async c=>{
  const channel=c.req.param("channel"), d=await c.req.json(), db=c.env.DB;
  if(!valid(channel)||typeof d?.enabled!=="boolean")return c.json({error:"Invalid channel settings"},400);
  const old=await db.prepare("SELECT * FROM notification_channels WHERE channel=?").bind(channel).first<Settings>();
@@ -31,8 +32,8 @@ delivery.put("/notification-channels/:channel",async c=>{
  if(!changed.meta.changes)return c.json({error:"Settings changed; refresh"},409);
  return c.json({ok:true});
 });
-delivery.get("/notification-deliveries",async c=>c.json((await c.env.DB.prepare("SELECT id,event_id,channel,created,attempts,status,error,finished FROM notification_deliveries ORDER BY created DESC,id DESC LIMIT 100").all()).results));
-delivery.post("/notification-channels/:channel/test",async c=>{
+delivery.get("/notification-deliveries",ownerOnly,async c=>c.json((await c.env.DB.prepare("SELECT id,event_id,channel,created,attempts,status,error,finished FROM notification_deliveries ORDER BY created DESC,id DESC LIMIT 100").all()).results));
+delivery.post("/notification-channels/:channel/test",ownerOnly,async c=>{
  const channel=c.req.param("channel"),db=c.env.DB,at=Math.floor(Date.now()/1000);
  if(!valid(channel))return c.json({error:"Unknown channel"},400);
  const config=await db.prepare("SELECT enabled,cipher,revision FROM notification_channels WHERE channel=?").bind(channel).first<Settings>();

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import { getCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { workspace } from "./workspace";
 import { delivery, processDeliveries } from "./delivery";
@@ -9,15 +9,7 @@ import { nativeHost } from "./probe";
 import { advanced, config } from "../shared/schema";
 import { type Env, now, reserve, run, tick } from "./engine";
 const api = new Hono<{ Bindings: Env }>();
-const session = "__Host-pulse";
-async function digest(s: string) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)),
-    ),
-    (n) => n.toString(16).padStart(2, "0"),
-  ).join("");
-}
+import {session, digest, enter, authenticated, access, admin} from "./accounts";
 api.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   c.header("X-Content-Type-Options", "nosniff");
@@ -55,33 +47,11 @@ api.post("/api/login", async (c) => {
     return c.json({ error: "Try again after 15 minutes" }, 429);
   if (!c.env.OWNER_KEY_HASH || (await digest(key)) !== c.env.OWNER_KEY_HASH)
     return c.json({ error: "Invalid owner key" }, 401);
-  const token = crypto.randomUUID() + crypto.randomUUID();
-  await c.env.DB.prepare("INSERT INTO sessions VALUES(?,?)")
-    .bind(await digest(token), at + 43200)
-    .run();
-  setCookie(c, session, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "Strict",
-    path: "/",
-    maxAge: 43200,
-  });
-  return c.json({ ok: true });
+  return enter(c);
 });
-api.use("/api/*", async (c, next) => {
-  const token = getCookie(c, session);
-  if (
-    !token ||
-    token.length !== 72 ||
-    !(await c.env.DB.prepare(
-      "SELECT 1 FROM sessions WHERE digest=? AND expires>?",
-    )
-      .bind(await digest(token), now())
-      .first())
-  )
-    return c.json({ error: "Sign in required" }, 401);
-  await next();
-});
+api.route("/api",access);
+api.use("/api/*", authenticated);
+api.route("/api",admin);
 api.post("/api/logout", async (c) => {
   await c.env.DB.prepare("DELETE FROM sessions WHERE digest=?")
     .bind(await digest(getCookie(c, session)!))
@@ -102,8 +72,8 @@ api.get("/api/overview", async (c) => {
   const start = (Math.floor(now() / size) - span + 1) * size;
   const rows = await c.env.DB.batch([
     c.env.DB.prepare(
-      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,CASE WHEN status='maintenance' THEN 'pending' ELSE status END status,code,ms,error,group_id,tags,timeout_ms,failures_needed,recoveries_needed,expect_text,json_rule,warning_days,(sealed_headers IS NOT NULL) has_headers, EXISTS(SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=monitors.id AND w.starts<=unixepoch() AND w.ends>unixepoch()) maintenance_active, (SELECT 100.0*SUM(passed)/NULLIF(SUM(total-planned-inconclusive),0) FROM daily WHERE monitor=monitors.id AND day>=?) uptime30 FROM monitors ORDER BY name COLLATE NOCASE",
-    ).bind((Math.floor(now()/86400)-29)*86400),
+      "SELECT id,name,url,interval,method,expected,slow,paused,due,checked,CASE WHEN status='maintenance' THEN 'pending' ELSE status END status,code,ms,error,group_id,tags,timeout_ms,failures_needed,recoveries_needed,expect_text,json_rule,warning_days,(sealed_headers IS NOT NULL) has_headers, EXISTS(SELECT 1 FROM maintenance_targets t JOIN maintenance_windows w ON w.id=t.window_id WHERE t.monitor=monitors.id AND w.starts<=unixepoch() AND w.ends>unixepoch()) maintenance_active, (SELECT 100.0*SUM(passed)/NULLIF(SUM(total-planned-inconclusive),0) FROM daily WHERE monitor=monitors.id AND day>=?) uptime30 FROM monitors WHERE account=? ORDER BY name COLLATE NOCASE",
+    ).bind((Math.floor(now()/86400)-29)*86400,c.get("account")),
     c.env.DB.prepare(
       "SELECT " +
         unit +
@@ -111,18 +81,19 @@ api.get("/api/overview", async (c) => {
         (days === 1 ? "hourly" : "daily") +
         " WHERE " +
         unit +
-        ">=? GROUP BY " +
+        ">=? AND monitor IN (SELECT id FROM monitors WHERE account=?) GROUP BY " +
         unit +
         " ORDER BY " +
         unit,
-    ).bind(start),
+    ).bind(start,c.get("account")),
     c.env.DB.prepare(
-      "SELECT c.id,c.monitor,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor ORDER BY c.at DESC,c.id DESC LIMIT 30",
-    ),
-    c.env.DB.prepare("SELECT id,name FROM monitor_groups ORDER BY name"),
-    c.env.DB.prepare("SELECT count(*) AS count FROM incidents WHERE resolved IS NULL"),
+      "SELECT c.id,c.monitor,m.name,c.at,c.ok,c.ms,c.code,c.error,c.classification,c.maintenance FROM checks c JOIN monitors m ON m.id=c.monitor WHERE m.account=? ORDER BY c.at DESC,c.id DESC LIMIT 30",
+    ).bind(c.get("account")),
+    c.env.DB.prepare("SELECT id,CASE WHEN account='owner' THEN name ELSE substr(name,38) END name FROM monitor_groups WHERE account=? ORDER BY name").bind(c.get("account")),
+    c.env.DB.prepare("SELECT count(*) AS count FROM incidents WHERE resolved IS NULL AND monitor IN (SELECT id FROM monitors WHERE account=?)").bind(c.get("account")),
   ]);
   return c.json({
+    identity:{role:c.get("account")==="owner"?"owner":"member", email:c.get("email"),id:c.get("account")},
     groups: rows[3].results,
     activeIncidents: (rows[4].results[0] as { count: number }).count,
     monitors: rows[0].results,
@@ -130,22 +101,22 @@ api.get("/api/overview", async (c) => {
     recent: rows[2].results,
   });
 });
-// Owner-only routes: registered after the session middleware.
+
 api.get("/api/incidents", async (c) => {
   const state = c.req.query("state") ?? "all";
   if (!["all", "active", "resolved"].includes(state))
     return c.json({ error: "Invalid incident state" }, 400);
   const filter =
     state === "active"
-      ? " WHERE i.resolved IS NULL"
+      ? " AND i.resolved IS NULL"
       : state === "resolved"
-        ? " WHERE i.resolved IS NOT NULL"
+        ? " AND i.resolved IS NOT NULL"
         : "";
   const result = await c.env.DB.prepare(
-    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor" +
+    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE m.account=?" +
       filter +
       " ORDER BY i.detected DESC,i.id DESC LIMIT 100",
-  ).all();
+  ).bind(c.get("account")).all();
   return c.json(result.results);
 });
 api.get("/api/incidents/:id", async (c) => {
@@ -153,9 +124,9 @@ api.get("/api/incidents/:id", async (c) => {
   if (!Number.isSafeInteger(id) || id < 1)
     return c.json({ error: "Invalid incident ID" }, 400);
   const incident = await c.env.DB.prepare(
-    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=?",
+    "SELECT i.*,m.name AS monitor_name FROM incidents i JOIN monitors m ON m.id=i.monitor WHERE i.id=? AND m.account=?",
   )
-    .bind(id)
+    .bind(id,c.get("account"))
     .first();
   if (!incident) return c.json({ error: "Incident missing" }, 404);
   const events = await c.env.DB.prepare(
@@ -169,9 +140,9 @@ api.get("/api/monitors/:id/history", async (c) =>
   c.json(
     (
       await c.env.DB.prepare(
-        "SELECT id,at,ok,ms,code,error,classification,maintenance FROM checks WHERE monitor=? ORDER BY at DESC,id DESC LIMIT 100",
+        "SELECT id,at,ok,ms,code,error,classification,maintenance FROM checks WHERE monitor=? AND monitor IN (SELECT id FROM monitors WHERE account=?) ORDER BY at DESC,id DESC LIMIT 100",
       )
-        .bind(c.req.param("id"))
+        .bind(c.req.param("id"),c.get("account"))
         .all()
     ).results,
   ),
@@ -213,6 +184,8 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
   const d = data.data,
     u = new URL(d.url),
     trusted = c.env.TRUSTED_FETCH_HOSTS ?? "";
+  if(c.get("account")!=="owner" && (d.method==="POST" || d.interval<5 || d.group_id===""))
+    return c.json({error:"Members can monitor with GET or HEAD at intervals of five minutes or more"},403);
   if (
     d.method === "POST" &&
     (input.authorize_post !== true ||
@@ -244,8 +217,8 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
   if (
     d.group_id &&
     !(await db
-      .prepare("SELECT 1 FROM monitor_groups WHERE id=?")
-      .bind(d.group_id)
+      .prepare("SELECT 1 FROM monitor_groups WHERE id=? AND account=?")
+      .bind(d.group_id,c.get("account"))
       .first())
   )
     return c.json({ error: "Group missing" }, 400);
@@ -265,19 +238,19 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
   const cap =
     "(SELECT COALESCE(SUM(1440/interval),0) FROM monitors WHERE id<>?)+1440/?<=2880";
   const sql = post
-    ? "INSERT INTO monitors(id,due,sealed_headers," +
+    ? "INSERT INTO monitors(account,id,due,sealed_headers," +
       columns.join(",") +
-      ") SELECT ?,?,?," +
+      ") SELECT ?,?,?,?," +
       columns.map(() => "?").join(",") +
-      " WHERE (SELECT COUNT(*) FROM monitors)<20 AND " +
+      " WHERE (SELECT COUNT(*) FROM monitors)<20 AND (?='owner' OR (SELECT COUNT(*) FROM monitors WHERE account=?)<2) AND " +
       cap
     : "UPDATE monitors SET sealed_headers=CASE WHEN ?=1 OR url<>? THEN ? ELSE sealed_headers END," +
       columns.map((k) => k + "=?").join(",") +
-      ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0,confirmed_failures=0,confirmed_failure_at=NULL WHERE id=? AND " +
+      ",due=?,lease=NULL,lease_until=0,status='pending',checked=NULL,code=NULL,ms=NULL,error=NULL,failures=0,confirmed_failures=0,confirmed_failure_at=NULL WHERE id=? AND account=? AND " +
       cap;
   const args = post
-    ? [id, now(), cipher, ...values]
-    : [+(input.headers !== undefined), d.url, cipher, ...values, now(), id];
+    ? [c.get("account"),id, now(), cipher, ...values,c.get("account"),c.get("account")]
+    : [+(input.headers !== undefined), d.url, cipher, ...values, now(), id,c.get("account")];
   const editGuard = post
     ? ""
     : " AND NOT EXISTS (SELECT 1 FROM incidents WHERE monitor=monitors.id AND resolved IS NULL)";
@@ -293,19 +266,24 @@ api.on(["POST", "PUT"], "/api/monitors/:id?", async (c) => {
     return c.json(
       {
         error:
-          "Monitor missing, active incident prevents editing, or workspace capacity reached (20 endpoints, 2,880 scheduled checks/day)",
+          "Check monitor access, active incidents and capacity (2 monitors per member, 20 total, 2,880 scheduled checks/day)",
       },
       409,
     );
   return c.json({ id }, post ? 201 : 200);
 });
-api.post("/api/monitors/:id/check", async (c) =>
+api.post("/api/monitors/:id/check", async(c,next)=>{
+ const day=Math.floor(now()/86400);
+ if(c.get("account")!=="owner"&&!await reserve(c.env.DB,"on-demand:"+c.get("account")+":"+day,20,(day+1)*86400))
+ return c.json({error:"Daily manual check limit reached"},429);
+ await next();
+}, async (c) =>
   (await run(
     c.env.DB,
     c.req.param("id"),
     true,
     c.env.TRUSTED_FETCH_HOSTS,
-    c.env.HEADER_KEY,
+    c.env.HEADER_KEY,c.get("account"),
   ))
     ? c.json({ ok: true })
     : c.json(
@@ -321,12 +299,12 @@ api.on(["PATCH", "DELETE"], "/api/monitors/:id", async (c) => {
   if (typeof paused !== "boolean")
     return c.json({ error: "Invalid pause setting" }, 400);
   const mutation = remove
-    ? db.prepare("DELETE FROM monitors WHERE id=?").bind(id)
+    ? db.prepare("DELETE FROM monitors WHERE id=? AND account=?").bind(id,c.get("account"))
     : db
         .prepare(
-          "UPDATE monitors SET paused=?,due=?,lease=NULL,lease_until=0,confirmed_failures=0,confirmed_failure_at=NULL,failures=0 WHERE id=?",
+          "UPDATE monitors SET paused=?,due=?,lease=NULL,lease_until=0,confirmed_failures=0,confirmed_failure_at=NULL,failures=0 WHERE id=? AND account=?",
         )
-        .bind(+paused, now(), id);
+        .bind(+paused, now(), id,c.get("account"));
   const [r] = await db.batch([
     mutation,
     db
@@ -338,9 +316,9 @@ api.on(["PATCH", "DELETE"], "/api/monitors/:id", async (c) => {
       ? [
           db
             .prepare(
-              "UPDATE incidents SET recovery_count=0 WHERE monitor=? AND resolved IS NULL AND recovery_count>0",
+              "UPDATE incidents SET recovery_count=0 WHERE monitor=? AND resolved IS NULL AND recovery_count>0 AND monitor IN (SELECT id FROM monitors WHERE account=?)",
             )
-            .bind(id),
+            .bind(id,c.get("account")),
         ]
       : []),
   ]);

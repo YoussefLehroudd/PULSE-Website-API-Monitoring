@@ -28,7 +28,7 @@ import {
   AlertSettings,
   useInbox,
 } from "./notifications";
-import { Bell, Settings2, Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Bell, Settings2, Users } from "lucide-react";
 import { Groups, Maintenance } from "./organization";
 import { MonitorEvidence } from "./monitor-evidence";
 import { CalendarClock } from "lucide-react";
@@ -36,7 +36,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
-  ArrowRight,
+
   Check,
   ChevronRight,
   Clock3,
@@ -70,6 +70,7 @@ import type {
 } from "../shared/schema";
 import "./style.css";
 import "./workspace.css";
+import {SignIn, Members, joining} from "./members";
 import { periods, Availability } from "./availability";
 const stamp = (n: number | null) =>
   n ? new Date(n * 1000).toLocaleString() : "Awaiting check";
@@ -95,69 +96,6 @@ function Brand() {
       <img src="/pulse.svg" alt="" />
       PULSE
     </a>
-  );
-}
-function Login({ done }: { done: () => void }) {
-  const [key, set] = useState(""),
-    [visible, reveal] = useState(false),
-    [error, err] = useState(""),
-    [busy, wait] = useState(false);
-  return (
-    <main className="login ownerLogin">
-      <section>
-        <Brand />
-        <div className="loginMark">
-          <ShieldCheck size={22} />
-        </div>
-        <h1>Owner sign-in</h1>
-        <p>Enter your access key to open the workspace.</p>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            wait(true);
-            try {
-              await api("login", "POST", { key });
-              done();
-            } catch (e) {
-              err((e as Error).message);
-            } finally {
-              wait(false);
-            }
-          }}
-        >
-          <label>
-            Owner access key
-            <span className="secretField">
-              <input
-                aria-label="Owner access key"
-                autoFocus
-                required
-                type={visible ? "text" : "password"}
-                autoComplete="current-password"
-                value={key}
-                onChange={(e) => {
-                  set(e.target.value);
-                  err("");
-                }}
-              />
-              <button
-                type="button"
-                aria-label={visible ? "Hide key" : "Show key"}
-                aria-pressed={visible}
-                onClick={() => reveal(!visible)}
-              >
-                {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </span>
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>
-            {busy ? "Opening workspace…" : "Open workspace"}{" "}
-            <ArrowRight size={16} />
-          </button>
-        </form>
-      </section>
-    </main>
   );
 }
 function Dialog({
@@ -203,10 +141,12 @@ const defaults: Settings = {
 };
 function Editor({
   item,
+  member,
   groups,
   close,
   done,
 }: {
+  member:boolean;
   item: Partial<Monitor>;
   groups: Overview["groups"];
   close: () => void;
@@ -273,7 +213,7 @@ function Editor({
             >
               <option>GET</option>
               <option>HEAD</option>
-              <option>POST</option>
+              {!member&&<option>POST</option>}
             </select>
           </label>
           <label>
@@ -284,7 +224,7 @@ function Editor({
                 set({ ...v, interval: +e.target.value as Settings["interval"] })
               }
             >
-              {[1, 5, 10, 15, 30, 60].map((n) => (
+              {[1, 5, 10, 15, 30, 60].filter(n=>!member||n>=5).map((n) => (
                 <option key={n} value={n}>
                   {n} min
                 </option>
@@ -811,6 +751,7 @@ const nav = [
   ["Maintenance", CalendarClock],
   ["Notifications", Bell],
   ["Alert Settings", Settings2],
+  ["Users", Users],
 ] as const;
 function currentPage() {
   return (
@@ -820,10 +761,10 @@ function currentPage() {
   );
 }
 function App() {
-  const [auth, sign] = useState<boolean | null>(null),
+  const [auth, sign] = useState<boolean | null>(joining?false:null),
     [data, set] = useState<Overview | null>(null),
     [days, range] = useState(1),
-    [page, view] = useState(currentPage),
+    [requested, view] = useState(currentPage),
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
     [drawer, showDrawer] = useState(false),
     [light, theme] = useState(localStorage.theme === "light"),
@@ -864,6 +805,8 @@ function App() {
     }
   }
   useEffect(() => {
+    const switched=(event:StorageEvent)=>{if(event.key==="pulseSession")location.reload()};
+    window.addEventListener("storage",switched);
     const out = () => {
       generation.current++;
       sign(false);
@@ -873,7 +816,7 @@ function App() {
       err("");
     };
     window.addEventListener("signed-out", out);
-    return () => window.removeEventListener("signed-out", out);
+    return () => {window.removeEventListener("signed-out", out);window.removeEventListener("storage",switched)};
   }, []);
   useEffect(() => {
     if (auth === false) return;
@@ -901,7 +844,7 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [message]);
-  if (auth === false) return <Login done={() => sign(true)} />;
+  if (auth === false) return <SignIn brand={<Brand/>} done={()=>{history.replaceState(null,"","/dashboard#Overview");location.reload()}}/>;
   if (!data)
     return (
       <main className="login">
@@ -916,6 +859,9 @@ function App() {
         </section>
       </main>
     );
+  const isOwner=data.identity.role==="owner";
+  const pages=nav.filter(([name])=>name!=="Users"||isOwner);
+  const page=!isOwner&&requested==="Users"?"Overview":requested;
   const monitors = data.monitors,
     current = monitors.find((m) => m.id === selected),
     sum = (key: "total" | "passed" | "latency" | "measured") =>
@@ -981,7 +927,7 @@ function App() {
         <Brand />
         <small className="sectionLabel">Monitoring</small>
         <nav aria-label="Workspace">
-          {nav.map(([name, Icon]) => (
+          {pages.map(([name, Icon]) => (
             <React.Fragment key={name}>
               {name === "Notifications" && (
                 <small className="sectionLabel navGroup">Alerts</small>
@@ -1022,7 +968,7 @@ function App() {
             title="Sign out"
             onClick={async () => {
               try {
-                await api("logout", "POST");
+                await api("logout", "POST"); localStorage.pulseSession=crypto.randomUUID();location.replace("/dashboard");
                 sign(false);
                 set(null);
               } catch (e) {
@@ -1051,7 +997,7 @@ function App() {
           </button>
         </header>
         <nav aria-label="Pages">
-          {nav.map(([name, Icon]) => (
+          {pages.map(([name, Icon]) => (
             <a
               key={name}
               href={"#" + name}
@@ -1112,16 +1058,16 @@ function App() {
             <button
               className="owner"
               popoverTarget="account-menu"
-              aria-label="Owner account"
+              aria-label={isOwner?"Owner account":"User account"}
             >
               <span className="avatar">
                 <UserRound size={17} />
               </span>
-              Owner
+              {isOwner?"Owner":"User"}
               <ChevronDown size={14} />
             </button>
             <div popover="auto" id="account-menu">
-              <b>Owner workspace</b>
+              <b>{isOwner?"Owner workspace":data.identity.email}</b>{isOwner&&<a href="#Users" onClick={()=>document.getElementById("account-menu")?.hidePopover()}>Manage users</a>}
               <a
                 href="#Alert Settings"
                 onClick={() =>
@@ -1133,7 +1079,7 @@ function App() {
               <button
                 onClick={async () => {
                   try {
-                    await api("logout", "POST");
+                    await api("logout", "POST"); localStorage.pulseSession=crypto.randomUUID();location.replace("/dashboard");
                     sign(false);
                     set(null);
                   } catch (e) {
@@ -1348,8 +1294,9 @@ function App() {
           {page === "Groups" && <Groups refresh={refresh} />}
           {page === "Maintenance" && <Maintenance data={data} />}
           {page === "Incidents" && <Incidents />}
+          {page==="Users"&&isOwner&&<Members/>}
           {page === "Notifications" && <NotificationCenter state={inbox} />}
-          {page === "Alert Settings" && <AlertSettings state={inbox} />}
+          {page === "Alert Settings" && <AlertSettings owner={isOwner} state={inbox} />}
           {["Overview", "Monitors"].includes(page) && (
             <section className="panel monitorPanel">
               <header>
@@ -1561,7 +1508,7 @@ function App() {
         </div>
       </main>
       {editor && (
-        <Editor
+        <Editor member={!isOwner}
           item={editor}
           groups={data.groups}
           close={() => edit(null)}

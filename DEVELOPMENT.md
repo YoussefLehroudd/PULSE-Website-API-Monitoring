@@ -73,3 +73,6 @@ Released commit 98ae7aa2a4963b293f4780d6041bbe71a7182c05 through GitHub Actions 
 Branch `design/public-workspace` starts at the verified Phase 3D release documentation commit. The Vite entry loads separate public and private bundles. The public route has local, labelled sample observations and makes zero monitoring API calls. Owner pages use /dashboard plus their previous fragments, with migration of root workspace bookmarks. Vercel serves the static product site and hands owner access to Cloudflare Pages. Cloudflare retains its existing Pages-to-Worker binding, scheduler, auth and D1 schema. No provider credentials are needed by Vercel.
 
 Run npm run build, npm test and npm run e2e with Chromium. The browser suite covers keyboard focus, responsive navigation, sample controls, isolation from live data, themes and owner actions at widths from 320 to 1920 pixels.
+
+## Invite-only multi-user workspaces
+Added registration, member sign-in, owner user management, suspension and restoration, scoped monitoring and in-app notifications. External delivery remains owner-only. Migration 0006 is additive. Verification includes two isolated members, owner regression tests, mocked scheduled outages, denied cross-account access, and a browser registration on a 320px viewport. Release status is tracked in the main branch Verify and release workflow.

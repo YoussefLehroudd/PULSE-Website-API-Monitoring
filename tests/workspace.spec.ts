@@ -202,3 +202,36 @@ test("public product tour stays isolated and leads to the secure workspace", asy
   await page.goto("/#Alert%20Settings");
   await expect(page.getByRole("heading",{name:"Delivery channels"})).toBeVisible();
 });
+
+test("owner invites a mobile member who registers and signs back in",async({page,browser})=>{
+ await page.goto("/dashboard");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByTitle("Users",{exact:true}).click();
+ const email="member@example.com",password=crypto.randomUUID();
+ await page.getByLabel("Invitation email").fill(email);
+ await page.getByRole("button",{name:"Create invitation"}).click();
+ const link=await page.getByLabel("Private invitation").inputValue();
+ const user=await browser.newPage({viewport:{width:320,height:720}});
+ try{
+ await user.goto(link);
+ await user.getByLabel("Email address").fill(email);
+ expect(user.url()).not.toContain("#join=");
+ await user.getByLabel("Password",{exact:true}).fill(password);
+ await user.getByLabel("Confirm password").fill(password);
+ expect(await user.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+ await user.getByRole("button",{name:"Create account"}).click();
+ await expect(user.getByRole("heading",{name:"Service overview"})).toBeVisible();
+ await expect(user.getByTitle("Users",{exact:true})).toHaveCount(0);
+ await user.getByTitle("Alert Settings",{exact:true}).click();
+ await expect(user.getByRole("heading",{name:"Notification preferences"})).toBeVisible();
+ await expect(user.getByText("Delivery channels")).toHaveCount(0);
+ await user.getByTitle("Sign out",{exact:true}).click();
+ await expect(user.getByText("Welcome back")).toBeVisible();
+ await user.waitForURL("**/dashboard");
+ await user.getByLabel("Email address").fill(email);
+ await user.getByLabel("Password",{exact:true}).fill(password);
+ await user.getByRole("button",{name:"Sign in",exact:true}).click();
+ await expect(user.getByRole("heading",{name:"Service overview"})).toBeVisible();
+ }finally{await user.close()}
+});

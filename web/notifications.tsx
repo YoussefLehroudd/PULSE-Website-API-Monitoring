@@ -56,7 +56,7 @@ export function NotificationCenter({state}:{state:InboxState}){
  {rows.length?rows.map(n=><NoticeRow key={n.id} n={n} state={state}/>):<div className="empty"><Bell size={25}/>{state.inbox?"No notifications in this view":"Loading notifications…"}</div>}
  <div className="noticeFoot"><small>Latest 100 alerts · retained for 90 days</small><a href="#Alert Settings">Alert settings</a></div></section></>;
 }
-export function AlertSettings({state}:{state:InboxState}){
+export function AlertSettings({state,owner}:{state:InboxState;owner:boolean}){
  const settings=state.inbox?.settings;
  const [enabled,setEnabled]=useState(true),[recovery,setRecovery]=useState(true);
  useEffect(()=>{if(settings){setEnabled(!!settings.enabled);setRecovery(!!settings.recovery);}},[settings?.enabled,settings?.recovery]);
@@ -65,5 +65,5 @@ export function AlertSettings({state}:{state:InboxState}){
  <label className="noticeToggle"><div><b>Incident alerts</b><small>Record alerts for newly confirmed service outages.</small></div><input type="checkbox" role="switch" aria-label="Incident alerts" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
  <label className="noticeToggle"><div><b>Recovery alerts</b><small>Notify when a confirmed incident resolves.</small></div><input type="checkbox" role="switch" aria-label="Recovery alerts" checked={recovery} disabled={!enabled} onChange={e=>setRecovery(e.target.checked)}/></label>
  {state.error&&<p role="alert">{state.error}</p>}
- <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}><Save size={16}/> Save preferences</button></form></section><ChannelSettings/></>;
+ <button className="primary" disabled={!settings||state.busy||(enabled===!!settings.enabled&&recovery===!!settings.recovery)}><Save size={16}/> Save preferences</button></form></section>{owner&&<ChannelSettings/>}</>;
 }

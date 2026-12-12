@@ -107,6 +107,7 @@ export type Check = {
   error: string | null;
 };
 export type Overview = {
+  identity:{id:string;role:"owner"|"member";email:string|null};
   activeIncidents: number;
   groups: { id: string; name: string }[];
   monitors: Monitor[];

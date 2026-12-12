@@ -28,3 +28,6 @@ Confirmed transitions persist inbox and unique event/channel outbox entries in t
 ### Phase 3D delivery and dashboard
 
 The cron dispatcher claims at most two jobs per pass. A pending job can be claimed once with a conditional update. After a lease expires only email is eligible for replay. Its delivery ID supplies the same Resend idempotency key on every attempt. Telegram leases with unknown outcomes are retired in batches of ten. The overview reads incident counts and project groups in its existing D1 batch.
+
+## Accounts
+The authenticated session chooses the workspace. The owner manages up to 20 invited accounts. Member-owned monitors, maintenance and groups use a server-assigned account column. Derived metrics and incidents follow the monitor. Member events and preferences are isolated from the owner outbox. Suspension stops scheduling without deleting data. The shared quotas remain in force. Each member may create two monitors (GET/HEAD, minimum five minutes), attempt 20 manual checks and issue 100 mutation requests per UTC day. Invites and suspended accounts still consume capacity.

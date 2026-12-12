@@ -208,13 +208,40 @@ if(!(await verifyDelivery())){
  await cf(queryPath,"POST",{sql:await readFile("migrations/0005.sql","utf8")});
  if(!(await verifyDelivery()))throw Error("Migration 0005 verification failed");
 }
+const accountSchema=await readFile("migrations/0006.sql","utf8");
+async function verifyAccounts(){
+ const names=new Map((await query("SELECT name,sql FROM sqlite_master WHERE type IN ('table','index') AND name GLOB 'member*'")).map(r=>[r.name,r.sql]));
+ const normalize=s=>s.trim().replace(/\s+/g," ");
+ const parts=[];
+ for(const sql of accountSchema.split(";").map(s=>s.trim())){
+ const name=/^CREATE (?:TABLE|INDEX) (\w+)/.exec(sql)?.[1];
+ if(name){
+ if(names.has(name)&&normalize(names.get(name))!==normalize(sql))throw Error("Incorrect schema for "+name);
+ parts.push(names.has(name));
+ }
+ const table=/^ALTER TABLE (\w+)/.exec(sql)?.[1];
+ if(table){
+ const col=(await query("PRAGMA table_info("+table+")")).find(x=>x.name==="account");
+ if(col&&(col.type!=="TEXT"||!col.notnull||col.dflt_value!=="'owner'"))throw Error("Invalid account column on "+table);
+ parts.push(!!col);
+ }
+ }
+ parts.push((await query("SELECT version FROM pulse_migrations WHERE version=6")).length===1);
+ if(parts.every(Boolean))return true;
+ if(parts.some(Boolean))throw Error("Partial migration 0006");
+ return false;
+}
+if(!await verifyAccounts()){
+ await cf(queryPath,"POST",{sql:accountSchema});
+ if(!await verifyAccounts())throw Error("Migration 0006 verification failed");
+}
 const secrets = await cf(engine + "/secrets");
 const extraBindings = [];
 if (!secrets.some((s) => s.name === "HEADER_KEY")) {
   if (
     (
       await query(
-        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL UNION ALL SELECT 1 FROM notification_channels WHERE cipher IS NOT NULL LIMIT 1",
+        "SELECT 1 FROM monitors WHERE sealed_headers IS NOT NULL UNION ALL SELECT 1 FROM notification_channels WHERE cipher IS NOT NULL UNION ALL SELECT 1 FROM members WHERE verifier IS NOT NULL LIMIT 1",
       )
     ).length
   )

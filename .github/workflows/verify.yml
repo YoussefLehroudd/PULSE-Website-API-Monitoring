@@ -1,7 +1,7 @@
 name: Verify and release
 on:
   push:
-    branches: [main, phase-3-notifications]
+    branches: [main, phase-3-notifications, design/public-workspace]
   workflow_dispatch:
     inputs:
       publish:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/phase-3-notifications' || contains(github.event.head_commit.message, '[pulse-release]')
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/phase-3-notifications' || github.ref == 'refs/heads/design/public-workspace' || contains(github.event.head_commit.message, '[pulse-release]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

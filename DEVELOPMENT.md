@@ -67,3 +67,9 @@ The release candidate also adds 30-day service availability from indexed aggrega
 ### Phase 3D production verification
 
 Released commit 98ae7aa2a4963b293f4780d6041bbe71a7182c05 through GitHub Actions run 47942495505 after branch run 47942277466 passed. The production browser audit covered owner sign-in, eight workspace routes and monitor details at 1440 and 390 px in dark and light themes. No page errors or horizontal overflow were observed. On December 9, 2026 D1 showed a single ledger entry for each of migrations 0004 and 0005, no foreign-key violations, 1,697 observations and HTTP 200 for both portfolio and STOCKLY. The existing cron remained active. Both external channels were disabled and unconfigured; provider behavior was tested with isolated mocks.
+
+### Public homepage and workspace redesign
+
+Branch `design/public-workspace` starts at the verified Phase 3D release documentation commit. The Vite entry loads separate public and private bundles. The public route has local, labelled sample observations and makes zero monitoring API calls. Owner pages use /dashboard plus their previous fragments, with migration of root workspace bookmarks. Vercel serves the static product site and hands owner access to Cloudflare Pages. Cloudflare retains its existing Pages-to-Worker binding, scheduler, auth and D1 schema. No provider credentials are needed by Vercel.
+
+Run npm run build, npm test and npm run e2e with Chromium. The browser suite covers keyboard focus, responsive navigation, sample controls, isolation from live data, themes and owner actions at widths from 320 to 1920 pixels.

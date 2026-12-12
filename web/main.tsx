@@ -1,9 +1,37 @@
+import { ServiceHealth } from "./service-health";
+import {
+  PanelLeft,
+  RefreshCw,
+  CalendarDays,
+  ChartSpline,
+  Pencil,
+  Trash2,
+  Play,
+  Pause,
+  ArrowUpRight,
+  TriangleAlert,
+  ListFilter,
+  ArrowDownUp,
+  FolderOpen,
+  CircleCheck,
+  CircleDashed,
+  Clock,
+  UserRound,
+  ChevronDown,
+  Save,
+  Zap,
+} from "lucide-react";
 import { api } from "./api";
-import { NotificationBell, NotificationCenter, AlertSettings, useInbox } from "./notifications";
+import {
+  NotificationBell,
+  NotificationCenter,
+  AlertSettings,
+  useInbox,
+} from "./notifications";
 import { Bell, Settings2, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Groups, Maintenance } from "./organization";
 import { MonitorEvidence } from "./monitor-evidence";
-import { Layers, CalendarClock } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -15,7 +43,6 @@ import {
   Globe2,
   LayoutDashboard,
   LogOut,
-  Menu,
   MonitorDot,
   Moon,
   Plus,
@@ -42,6 +69,7 @@ import type {
   Check as Observation,
 } from "../shared/schema";
 import "./style.css";
+import "./workspace.css";
 import { periods, Availability } from "./availability";
 const stamp = (n: number | null) =>
   n ? new Date(n * 1000).toLocaleString() : "Awaiting check";
@@ -70,7 +98,8 @@ function Brand() {
   );
 }
 function Login({ done }: { done: () => void }) {
-  const [key, set] = useState(""), [visible, reveal] = useState(false),
+  const [key, set] = useState(""),
+    [visible, reveal] = useState(false),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
   return (
@@ -98,18 +127,33 @@ function Login({ done }: { done: () => void }) {
         >
           <label>
             Owner access key
-            <span className="secretField"><input aria-label="Owner access key"
-              autoFocus
-              required
-              type={visible ? "text" : "password"}
-              autoComplete="current-password"
-              value={key}
-              onChange={(e) => {set(e.target.value); err("");}}
-            /><button type="button" aria-label={visible ? "Hide key" : "Show key"} aria-pressed={visible} onClick={() => reveal(!visible)}>{visible ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span>
+            <span className="secretField">
+              <input
+                aria-label="Owner access key"
+                autoFocus
+                required
+                type={visible ? "text" : "password"}
+                autoComplete="current-password"
+                value={key}
+                onChange={(e) => {
+                  set(e.target.value);
+                  err("");
+                }}
+              />
+              <button
+                type="button"
+                aria-label={visible ? "Hide key" : "Show key"}
+                aria-pressed={visible}
+                onClick={() => reveal(!visible)}
+              >
+                {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
           </label>
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
-            {busy ? "Opening workspace…" : "Open workspace"} <ArrowRight size={16} />
+            {busy ? "Opening workspace…" : "Open workspace"}{" "}
+            <ArrowRight size={16} />
           </button>
         </form>
       </section>
@@ -131,7 +175,11 @@ function Dialog({
     const d = ref.current!;
     d.showModal();
     const previous = opener.current;
-    return () => { d.close(); if(previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true}); };
+    return () => {
+      d.close();
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog aria-label={title} ref={ref} onCancel={close}>
@@ -361,7 +409,7 @@ function Editor({
         </details>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
-          Save monitor
+          <Save size={15} /> Save monitor
         </button>
       </form>
     </Dialog>
@@ -384,9 +432,24 @@ function Observations({ rows }: { rows: Observation[] }) {
         <div className="row observation" key={r.id}>
           <span
             className={
-              "dot " + (r.ok ? "online" : r.code === null ? "unknown" : "down")
+              "checkGlyph " +
+              (r.maintenance || r.code == null
+                ? "unknown"
+                : r.ok
+                  ? "online"
+                  : "down")
             }
-          />
+          >
+            {r.maintenance ? (
+              <Clock size={16} />
+            ) : r.code == null ? (
+              <CircleDashed size={16} />
+            ) : r.ok ? (
+              <CircleCheck size={16} />
+            ) : (
+              <TriangleAlert size={16} />
+            )}
+          </span>
           <div className="grow">
             <b>
               {r.name ??
@@ -398,7 +461,15 @@ function Observations({ rows }: { rows: Observation[] }) {
             </b>
             <small>{stamp(r.at)}</small>
           </div>
-          <code>
+          <code
+            className={
+              r.maintenance || r.code === null
+                ? "unknown"
+                : r.ok
+                  ? "online"
+                  : "down"
+            }
+          >
             {(r.maintenance ? "Maintenance · " : "") +
               (r.error ?? "HTTP " + r.code)}
           </code>
@@ -486,20 +557,25 @@ function Details({
           disabled={busy || !!m.paused}
           onClick={() => act("POST", "/check")}
         >
-          Run check
+          <Zap size={15} /> Run check
         </button>
         <button
           disabled={busy}
           onClick={() => act("PATCH", "", { paused: !m.paused })}
         >
+          {m.paused ? <Play size={15} /> : <Pause size={15} />}
           {m.paused ? "Resume" : "Pause"}
         </button>
-        <button onClick={edit}>Edit</button>
+        <button onClick={edit}>
+          <Pencil size={15} />
+          Edit
+        </button>
         <button
           className="danger"
           disabled={busy}
           onClick={() => (deleting ? act("DELETE", "") : confirm(true))}
         >
+          <Trash2 size={15} />
           {deleting ? "Confirm deletion" : "Delete"}
         </button>
       </div>
@@ -619,7 +695,9 @@ function Incidents() {
             <option value="active">Active</option>
             <option value="resolved">Resolved</option>
           </select>
-          <button onClick={() => refresh((n) => n + 1)}>Refresh</button>
+          <button onClick={() => refresh((n) => n + 1)}>
+            <RefreshCw size={15} /> Refresh
+          </button>
         </div>
       </header>
       {loading ? (
@@ -632,7 +710,11 @@ function Incidents() {
         </div>
       ) : filtered.length ? (
         filtered.map((r) => (
-          <button className="row" key={r.id} onClick={() => select(r.id)}>
+          <button
+            className="row incidentLine"
+            key={r.id}
+            onClick={() => select(r.id)}
+          >
             <Activity size={17} />
             <div className="grow">
               <b>{r.monitor_name}</b>
@@ -662,7 +744,7 @@ function Incidents() {
         ))
       ) : (
         <div className="empty">
-          <Check size={25} />
+          <CircleCheck size={25} />
           {query ? "No matching incidents" : "No incidents in this view"}
         </div>
       )}
@@ -724,14 +806,18 @@ const nav = [
   ["Overview", LayoutDashboard],
   ["Monitors", MonitorDot],
   ["Activity", Activity],
-  ["Incidents", Clock3],
-  ["Groups", Layers],
+  ["Incidents", TriangleAlert],
+  ["Groups", FolderOpen],
   ["Maintenance", CalendarClock],
   ["Notifications", Bell],
   ["Alert Settings", Settings2],
 ] as const;
 function currentPage() {
-  return nav.find(([name]) => "#" + encodeURIComponent(name) === location.hash)?.[0] ?? "Overview";
+  return (
+    nav.find(
+      ([name]) => "#" + encodeURIComponent(name) === location.hash,
+    )?.[0] ?? "Overview"
+  );
 }
 function App() {
   const [auth, sign] = useState<boolean | null>(null),
@@ -755,11 +841,14 @@ function App() {
     const dialog = drawerRef.current;
     if (drawer && dialog) dialog.showModal();
     else dialog?.close();
-    const closeOnResize = () => { if (innerWidth > 800) showDrawer(false); };
+    const closeOnResize = () => {
+      if (innerWidth > 800) showDrawer(false);
+    };
     window.addEventListener("resize", closeOnResize);
     return () => window.removeEventListener("resize", closeOnResize);
   }, [drawer]);
   const inbox = useInbox(auth === true, data);
+  const [refreshing, setRefreshing] = useState(false);
   const generation = useRef(0);
   async function refresh() {
     const ticket = ++generation.current;
@@ -865,32 +954,73 @@ function App() {
             : a.name.localeCompare(b.name),
       );
   const series = periods(data.series, days);
+  const healthy =
+    active.length > 0 &&
+    !data.activeIncidents &&
+    active.every((m) => m.status === "online" && !m.maintenance_active);
+  const HealthIcon = healthy
+    ? CircleCheck
+    : data.activeIncidents
+      ? TriangleAlert
+      : CircleDashed;
+  const statusText = healthy
+    ? "All services operational"
+    : data.activeIncidents
+      ? data.activeIncidents +
+        " active incident" +
+        (data.activeIncidents === 1 ? "" : "s")
+      : active.length
+        ? "Monitoring " +
+          active.length +
+          " active service" +
+          (active.length === 1 ? "" : "s")
+        : "Awaiting active services";
   return (
     <div className={"shell " + (collapsed ? "compact" : "")}>
       <aside>
         <Brand />
-        <small className="sectionLabel">WORKSPACE</small>
+        <small className="sectionLabel">Monitoring</small>
         <nav aria-label="Workspace">
           {nav.map(([name, Icon]) => (
-            <React.Fragment key={name}>{name === "Notifications" && <small className="sectionLabel navGroup">ALERTING</small>}
-            <a
-              key={name}
-              href={"#" + name}
-              aria-label={name} title={name} aria-current={page === name ? "page" : undefined}
-              className={page === name ? "chosen" : ""}
-            >
-              <Icon size={17} />
-              <span>{name}</span>
-            </a></React.Fragment>
+            <React.Fragment key={name}>
+              {name === "Notifications" && (
+                <small className="sectionLabel navGroup">Alerts</small>
+              )}
+              <a
+                key={name}
+                href={"#" + name}
+                aria-label={name}
+                title={name}
+                aria-current={page === name ? "page" : undefined}
+                className={page === name ? "chosen" : ""}
+              >
+                <Icon size={18} />
+                <span>{name}</span>
+                {name === "Monitors" && (
+                  <span className="navCount">{monitors.length}</span>
+                )}
+                {name === "Incidents" && !!data.activeIncidents && (
+                  <span className="navCount danger">
+                    {data.activeIncidents}
+                  </span>
+                )}
+              </a>
+            </React.Fragment>
           ))}
         </nav>
         <footer>
-          <button aria-label={light?"Dark theme":"Light theme"} title={light?"Dark theme":"Light theme"} onClick={() => theme(!light)}>
+          <button
+            aria-label={light ? "Dark theme" : "Light theme"}
+            title={light ? "Dark theme" : "Light theme"}
+            onClick={() => theme(!light)}
+          >
             {light ? <Moon /> : <Sun />}
             <span>{light ? "Dark" : "Light"} theme</span>
           </button>
           <button
-            aria-label="Sign out" title="Sign out" onClick={async () => {
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={async () => {
               try {
                 await api("logout", "POST");
                 sign(false);
@@ -905,39 +1035,161 @@ function App() {
           </button>
         </footer>
       </aside>
-      <dialog className="mobileDrawer" ref={drawerRef} aria-label="Workspace menu" onCancel={()=>showDrawer(false)}>
-        <header><Brand/><button aria-label="Close navigation" onClick={()=>showDrawer(false)}><X size={18}/></button></header>
-        <nav aria-label="Pages">{nav.map(([name,Icon])=><a key={name} href={"#"+name} className={page===name?"chosen":""} onClick={()=>showDrawer(false)}><Icon size={17}/>{name}</a>)}</nav>
-        <button onClick={()=>theme(!light)}>{light?"Dark":"Light"} theme</button>
+      <dialog
+        className="mobileDrawer"
+        ref={drawerRef}
+        aria-label="Workspace menu"
+        onCancel={() => showDrawer(false)}
+      >
+        <header>
+          <Brand />
+          <button
+            aria-label="Close navigation"
+            onClick={() => showDrawer(false)}
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <nav aria-label="Pages">
+          {nav.map(([name, Icon]) => (
+            <a
+              key={name}
+              href={"#" + name}
+              className={page === name ? "chosen" : ""}
+              onClick={() => showDrawer(false)}
+            >
+              <Icon size={17} />
+              {name}
+            </a>
+          ))}
+        </nav>
+        <button onClick={() => theme(!light)}>
+          {light ? "Dark" : "Light"} theme
+        </button>
       </dialog>
       <main className="content">
         <div className="top">
           <button
             aria-label="Toggle navigation"
-            aria-expanded={window.innerWidth<=800 ? drawer : !collapsed}
-            onClick={() => {if(window.innerWidth<=800){showDrawer(true);return;}localStorage.sidebar=collapsed?"expanded":"compact"; collapse(!collapsed);}}
+            aria-expanded={window.innerWidth <= 800 ? drawer : !collapsed}
+            onClick={() => {
+              if (window.innerWidth <= 800) {
+                showDrawer(true);
+                return;
+              }
+              localStorage.sidebar = collapsed ? "expanded" : "compact";
+              collapse(!collapsed);
+            }}
           >
-            <Menu size={16} />
+            <PanelLeft size={18} />
           </button>
-          <a className="homeLink" href="/">PULSE</a>
+          <a className="homeLink" href="/">
+            PULSE
+          </a>
           <span>Workspace</span>
           <ChevronRight size={14} />
           <b>{page}</b>
-          <div className="account"><button className="owner" popoverTarget="account-menu" aria-label="Owner account"><ShieldCheck size={14}/> Owner</button>
-            <div popover="auto" id="account-menu"><b>Owner workspace</b><a href="#Alert Settings" onClick={()=>document.getElementById("account-menu")?.hidePopover()}>Alert settings</a>
-              <button onClick={async()=>{try{await api("logout","POST");sign(false);set(null);}catch(e){err((e as Error).message);}}}>Sign out</button></div></div>
-          <NotificationBell state={inbox} />
+          <div className="toolbar">
+            <button
+              className={refreshing ? "syncing" : ""}
+              aria-label="Refresh workspace"
+              title="Refresh workspace"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  await refresh();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+            >
+              <RefreshCw size={17} />
+            </button>
+            <NotificationBell state={inbox} />
+          </div>
+          <div className="account">
+            <button
+              className="owner"
+              popoverTarget="account-menu"
+              aria-label="Owner account"
+            >
+              <span className="avatar">
+                <UserRound size={17} />
+              </span>
+              Owner
+              <ChevronDown size={14} />
+            </button>
+            <div popover="auto" id="account-menu">
+              <b>Owner workspace</b>
+              <a
+                href="#Alert Settings"
+                onClick={() =>
+                  document.getElementById("account-menu")?.hidePopover()
+                }
+              >
+                Alert settings
+              </a>
+              <button
+                onClick={async () => {
+                  try {
+                    await api("logout", "POST");
+                    sign(false);
+                    set(null);
+                  } catch (e) {
+                    err((e as Error).message);
+                  }
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="canvas" key={page}>
+        <div className="canvas" data-page={page} key={page}>
           <header className="heading">
             <div>
-              <small className="sectionLabel">{["Notifications","Alert Settings"].includes(page) ? "ALERTING" : "MONITORING"}</small>
               <h1>{page === "Overview" ? "Service overview" : page}</h1>
+              {page === "Overview" && (
+                <span
+                  className={
+                    "healthChip " +
+                    (healthy
+                      ? "online"
+                      : data.activeIncidents
+                        ? "down"
+                        : "unknown")
+                  }
+                >
+                  <HealthIcon size={15} />
+                  {statusText}
+                </span>
+              )}
             </div>
-            {["Overview","Monitors"].includes(page) && <button className="primary" onClick={() => edit({})}>
-              <Plus size={16} />
-              New monitor
-            </button>}
+            <div className="headActions">
+              {page === "Overview" && (
+                <div className="withIcon">
+                  <CalendarDays size={16} />
+                  <select
+                    aria-label="Date range"
+                    value={days}
+                    onChange={(e) => range(+e.target.value)}
+                  >
+                    {[1, 7, 30, 90].map((n) => (
+                      <option value={n} key={n}>
+                        {n === 1 ? "Last 24 hours" : "Last " + n + " days"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {["Overview", "Monitors"].includes(page) && (
+                <button className="primary" onClick={() => edit({})}>
+                  <Plus size={16} />
+                  New monitor
+                </button>
+              )}
+            </div>
           </header>
           {error && (
             <p role="alert">
@@ -946,21 +1198,6 @@ function App() {
           )}
           {page === "Overview" && (
             <>
-              <div className="period">
-                <div className="healthTitle"><h2>Workspace health</h2>
-                  <span className="healthState">{data.activeIncidents ? data.activeIncidents+" active incident"+(data.activeIncidents===1?"":"s") : active.length && active.every(m=>m.status==="online"&&!m.maintenance_active) ? "All services operational" : active.length ? "Monitoring "+active.length+" active services" : "Awaiting active services"}</span></div>
-                <select
-                  aria-label="Date range"
-                  value={days}
-                  onChange={(e) => range(+e.target.value)}
-                >
-                  {[1, 7, 30, 90].map((n) => (
-                    <option key={n} value={n}>
-                      {n === 1 ? "24 hours" : n + " days"}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <div className="metrics">
                 {[
                   [
@@ -981,19 +1218,23 @@ function App() {
                     measured
                       ? Math.round(sum("latency") / measured) + " ms"
                       : "—",
-                    "Mean time to status",
+                    "Average across measured checks",
                   ],
                   [
                     Globe2,
                     "Online services",
                     String(active.filter((m) => m.status === "online").length),
-                    active.length + " active monitors",
+                    active.length +
+                      " active monitor" +
+                      (active.length === 1 ? "" : "s"),
                   ],
                   [
-                    Activity,
+                    TriangleAlert,
                     "Active incidents",
                     String(data.activeIncidents ?? "—"),
-                    active.filter((m) => m.status === "down").length + " offline · " + active.filter((m) => m.status === "degraded").length +
+                    active.filter((m) => m.status === "down").length +
+                      " offline · " +
+                      active.filter((m) => m.status === "degraded").length +
                       " degraded · " +
                       (monitors.length - active.length) +
                       " paused",
@@ -1003,7 +1244,9 @@ function App() {
                   return (
                     <article key={String(k)}>
                       <small>
-                        <Icon size={15} />
+                        <span className="metricIcon">
+                          <Icon size={18} />
+                        </span>
                         {String(k)}
                       </small>
                       <strong>{String(v)}</strong>
@@ -1012,60 +1255,94 @@ function App() {
                   );
                 })}
               </div>
-              <section className="panel chart">
-                <header>
-                  <h2>Response time</h2>
-                  <small>
-                    <i />
-                    Mean latency
-                  </small>
-                </header>
-                {data.series.length ? (
-                  <ResponsiveContainer width="100%" height={170}>
-                    <AreaChart
-                      data={series}
-                      margin={{ right: 20, left: 0, top: 12 }}
-                    >
-                      <CartesianGrid
-                        vertical={false}
-                        stroke="var(--border)"
-                        strokeDasharray="3 4"
-                      />
-                      <XAxis
-                        dataKey="label"
-                        tick={{ fill: "var(--muted)", fontSize: 11 }}
-                      />
-                      <YAxis
-                        width={55}
-                        unit=" ms"
-                        tick={{ fill: "var(--muted)", fontSize: 10 }}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          background: "var(--panel)",
-                          borderColor: "var(--border)",
-                        }}
-                      />
-                      <Area
-                        dataKey="ms"
-                        name="Mean latency"
-                        stroke="var(--accent)"
-                        fill="var(--tint)"
-                        dot={{ r: 2 }}
-                        strokeWidth={2}
-                        activeDot={{r: 4}}
-                        isAnimationActive={false}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="empty chartEmpty">
-                    <Activity />
-                    Waiting for the first measurement
-                  </div>
-                )}
-                <Availability series={series} />
-              </section>
+              <div className="analytics">
+                <section className="panel chart">
+                  <header>
+                    <h2>
+                      <ChartSpline size={18} />
+                      Response time
+                    </h2>
+                    <small>
+                      <i />
+                      Mean latency
+                    </small>
+                  </header>
+                  {data.series.length ? (
+                    <ResponsiveContainer width="100%" height={207}>
+                      <AreaChart
+                        data={series}
+                        margin={{ right: 20, left: 0, top: 12 }}
+                      >
+                        <defs>
+                          <linearGradient
+                            id="latencyFill"
+                            x1="0"
+                            x2="0"
+                            y1="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stopColor="var(--success)"
+                              stopOpacity={0.24}
+                            />
+                            <stop
+                              offset="100%"
+                              stopColor="var(--success)"
+                              stopOpacity={0.015}
+                            />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid
+                          vertical={false}
+                          stroke="var(--border)"
+                          strokeDasharray="3 4"
+                        />
+                        <XAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tickMargin={8}
+                          minTickGap={28}
+                          dataKey="label"
+                          tick={{ fill: "var(--muted)", fontSize: 11 }}
+                        />
+                        <YAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tickMargin={8}
+                          width={63}
+                          unit=" ms"
+                          tick={{ fill: "var(--muted)", fontSize: 10 }}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            background: "var(--panel)",
+                            borderColor: "var(--border)",
+                          }}
+                        />
+                        <Area
+                          dataKey="ms"
+                          name="Mean latency"
+                          type="monotone"
+                          stroke="var(--success)"
+                          fill="url(#latencyFill)"
+                          dot={series.filter((b) => b.ms != null).length < 2}
+                          strokeWidth={2}
+                          activeDot={{ r: 4 }}
+                          isAnimationActive={false}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="empty chartEmpty">
+                      <Activity />
+                      Waiting for the first measurement
+                    </div>
+                  )}
+                  <Availability series={series} />
+                </section>
+                <ServiceHealth monitors={monitors} />
+              </div>
             </>
           )}
           {page === "Groups" && <Groups refresh={refresh} />}
@@ -1074,9 +1351,10 @@ function App() {
           {page === "Notifications" && <NotificationCenter state={inbox} />}
           {page === "Alert Settings" && <AlertSettings state={inbox} />}
           {["Overview", "Monitors"].includes(page) && (
-            <section className="panel">
+            <section className="panel monitorPanel">
               <header>
                 <h2>
+                  <MonitorDot size={18} />
                   Monitors <em>{monitors.length}</em>
                 </h2>
                 <div className="filters">
@@ -1089,48 +1367,61 @@ function App() {
                       placeholder="Find monitor"
                     />
                   </label>
-                  <select
-                    aria-label="Status filter"
-                    value={status}
-                    onChange={(e) => filterStatus(e.target.value)}
-                  >
-                    {[
-                      "all",
-                      "online",
-                      "degraded",
-                      "down",
-                      "verifying",
-                      "recovering",
-                      "unknown",
-                      "maintenance",
-                      "pending",
-                      "paused",
-                    ].map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Group filter"
-                    value={group}
-                    onChange={(e) => groupBy(e.target.value)}
-                  >
-                    <option value="">All groups</option>
-                    <option value="-">Ungrouped</option>
-                    {data.groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Sort monitors"
-                    value={sort}
-                    onChange={(e) => sortBy(e.target.value)}
-                  >
-                    <option value="name">Name A–Z</option>
-                    <option value="latency">Latency ↓</option>
-                    <option value="status">Status</option>
-                  </select>
+                  <div className="withIcon">
+                    <ListFilter size={15} />
+                    <select
+                      aria-label="Status filter"
+                      value={status}
+                      onChange={(e) => filterStatus(e.target.value)}
+                    >
+                      {[
+                        "all",
+                        "online",
+                        "degraded",
+                        "down",
+                        "verifying",
+                        "recovering",
+                        "unknown",
+                        "maintenance",
+                        "pending",
+                        "paused",
+                      ].map((s) => (
+                        <option key={s} value={s}>
+                          {s === "all"
+                            ? "All statuses"
+                            : s[0].toUpperCase() + s.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="withIcon">
+                    <FolderOpen size={15} />
+                    <select
+                      aria-label="Group filter"
+                      value={group}
+                      onChange={(e) => groupBy(e.target.value)}
+                    >
+                      <option value="">All groups</option>
+                      <option value="-">Ungrouped</option>
+                      {data.groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="withIcon">
+                    <ArrowDownUp size={15} />
+                    <select
+                      aria-label="Sort monitors"
+                      value={sort}
+                      onChange={(e) => sortBy(e.target.value)}
+                    >
+                      <option value="name">Name A–Z</option>
+                      <option value="latency">Latency ↓</option>
+                      <option value="status">Status</option>
+                    </select>
+                  </div>
                 </div>
               </header>
               {page === "Monitors" && selection.length > 0 && (
@@ -1152,6 +1443,16 @@ function App() {
                       {paused ? "Pause selected" : "Resume selected"}
                     </button>
                   ))}
+                </div>
+              )}
+              {!!visible.length && (
+                <div className="columnNames" aria-hidden="true">
+                  <span>Service</span>
+                  <span>Recent checks</span>
+                  <span>30-day uptime</span>
+                  <span>Status</span>
+                  <span>Latency</span>
+                  <span />
                 </div>
               )}
               {visible.map((m) => (
@@ -1183,10 +1484,46 @@ function App() {
                         {m.tags ? " · " + m.tags : ""}
                       </small>
                     </div>
-                    <div className="rowHistory" role="group" aria-label="Recent observations">{data.recent.filter(r=>r.monitor===m.id).slice(0,12).reverse().map(r=><i key={r.id} title={stamp(r.at)+" · "+(r.maintenance?"Maintenance":r.classification??"Unknown")} data-outcome={r.maintenance||r.classification==="unknown"?"unknown":r.ok?"pass":"fail"}/>)}</div>
-                    <span className="rowUptime" title="30-day conclusive availability">{m.uptime30==null?"—":m.uptime30.toFixed(2)+"%"}<small>30-day uptime</small></span>
+                    <div
+                      className="rowHistory"
+                      role="group"
+                      aria-label="Recent observations"
+                    >
+                      {data.recent
+                        .filter((r) => r.monitor === m.id)
+                        .slice(0, 12)
+                        .reverse()
+                        .map((r) => (
+                          <i
+                            key={r.id}
+                            title={
+                              stamp(r.at) +
+                              " · " +
+                              (r.maintenance
+                                ? "Maintenance"
+                                : (r.classification ?? "Unknown"))
+                            }
+                            data-outcome={
+                              r.maintenance || r.classification === "unknown"
+                                ? "unknown"
+                                : r.ok
+                                  ? "pass"
+                                  : "fail"
+                            }
+                          />
+                        ))}
+                    </div>
+                    <span
+                      className="rowUptime"
+                      title="30-day conclusive availability"
+                    >
+                      {m.uptime30 == null ? "—" : m.uptime30.toFixed(2) + "%"}
+                      <small>30-day uptime</small>
+                    </span>
                     {badge(m)}
-                    <code>{m.ms === null ? "—" : m.ms + " ms"}</code>
+                    <code className="latencyCell">
+                      {m.ms === null ? "—" : m.ms + " ms"}
+                    </code>
                     <ChevronRight size={15} />
                   </button>
                 </div>
@@ -1209,7 +1546,16 @@ function App() {
                   Monitoring activity
                 </h2>
               </header>
-              <Observations rows={page==="Overview" ? data.recent.slice(0,5) : data.recent} />{page==="Overview" && data.recent.length>5 && <a href="#Activity" className="allActivity">View all activity <ArrowRight size={14}/></a>}
+              <Observations
+                rows={
+                  page === "Overview" ? data.recent.slice(0, 5) : data.recent
+                }
+              />
+              {page === "Overview" && data.recent.length > 5 && (
+                <a href="#Activity" className="allActivity">
+                  View all activity <ArrowUpRight size={14} />
+                </a>
+              )}
             </section>
           )}
         </div>

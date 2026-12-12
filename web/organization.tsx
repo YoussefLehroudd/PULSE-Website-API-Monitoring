@@ -80,6 +80,7 @@ export function Groups({ refresh }: { refresh: () => Promise<void> }) {
           />
         </label>
         <button className="primary" disabled={busy}>
+          {id?<Pencil size={16}/>:<Plus size={16}/>}
           {id ? "Save group" : "Create group"}
         </button>
         {id && (
@@ -112,7 +113,7 @@ export function Groups({ refresh }: { refresh: () => Promise<void> }) {
           <Folder size={17} />
           <div className="grow">
             <b>{g.name}</b>
-            <small>{g.monitors} monitors</small>
+            <small>{g.monitors} monitor{g.monitors===1?"":"s"}</small>
           </div>
           <code>
             {g.total ? ((100 * g.passed) / g.total).toFixed(2) + "%" : "—"}
@@ -150,7 +151,7 @@ export function Maintenance({ data }: { data: Overview }) {
           <CalendarClock size={17} /> Maintenance calendar
         </h2>
         {rows.length>0&&<select aria-label="Maintenance status" value={state} onChange={e=>filter(e.target.value)}><option value="all">All windows</option>{Array.from(new Set(rows.map(w=>w.state))).map(s=><option key={s}>{s}</option>)}</select>}
-        <button onClick={() => show(!form)}>
+        <button className={form?"":"primary"} onClick={() => show(!form)}>{!form&&<Plus size={16}/>}
           {form ? "Cancel" : "Schedule window"}
         </button>
       </header>

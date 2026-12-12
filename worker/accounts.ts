@@ -140,7 +140,7 @@ access.post("/member-login", async (c) => {
     )) ||
     !(await reserve(
       db,
-      "member:" + slot + ":" + (await digest(d.email)),
+      "member-ip:" + slot + ":" + (await digest(ip + "\n" + d.email)),
       10,
       (slot + 1) * 900,
     ))

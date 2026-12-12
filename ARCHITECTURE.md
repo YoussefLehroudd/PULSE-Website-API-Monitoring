@@ -31,3 +31,5 @@ The cron dispatcher claims at most two jobs per pass. A pending job can be claim
 
 ## Accounts
 The authenticated session chooses the workspace. The owner manages up to 20 invited accounts. Member-owned monitors, maintenance and groups use a server-assigned account column. Derived metrics and incidents follow the monitor. Member events and preferences are isolated from the owner outbox. Suspension stops scheduling without deleting data. The shared quotas remain in force. Each member may create two monitors (GET/HEAD, minimum five minutes), attempt 20 manual checks and issue 100 mutation requests per UTC day. Invites and suspended accounts still consume capacity.
+
+The Vercel landing page sends a credential-free simple POST to the Pages /api/visit route. Workspace views stay same-origin. Migration 0007 limits storage through indexed admission queries in the Worker (1,500 events per UTC day globally, 20 per session per minute). The existing cron removes up to 32 expired records every ten minutes after 30 days. Analytics is best effort and shares provider limits. Reports run only on demand.

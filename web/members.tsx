@@ -211,6 +211,7 @@ export function SignIn({
             <ArrowRight size={16} />
           </button>
         </form>
+        <small style={{display:"block",marginTop:14,color:"var(--muted)"}}>The owner can see page visits, source, device type, approximate country and signed-in account for 30 days. Do Not Track is respected.</small>
       </section>
     </main>
   );

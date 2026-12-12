@@ -195,3 +195,36 @@ test("invitation, private monitoring, alert isolation and session revocation", a
     await mf.dispose();
   }
 });
+
+test("traffic is owner-only, bounded and identities are server-side",async()=>{
+ const {mf,key,db}=await harness();
+ try{
+ const base="https://pulse.test",url=base+"/api/";
+ const post=(p,value,cookie="",origin=base)=>mf.dispatchFetch(url+p,{method:"POST",headers:{Origin:origin,"Content-Type":p==="visit"?"text/plain":"application/json",Cookie:cookie,"User-Agent":"Mobile Safari"},body:JSON.stringify(value),cf:{country:"MA"}});
+ const data={page:"Home",source:"LinkedIn",tab:crypto.randomUUID()};
+ const get=cookie=>mf.dispatchFetch(url+"traffic",{headers:{Cookie:cookie}});
+ assert.equal((await get("")).status,401);
+ assert.equal((await post("visit",data,"","https://example.org")).status,403);
+ assert.equal((await post("visit",{...data,identity:"owner"})).status,400);
+ assert.equal((await post("visit",data,"","https://pulse.youssefhrd.com")).status,204);
+ const token=r=>r.headers.get("set-cookie").split(";")[0];
+ const owner=token(await post("login",{key}));
+ const email="visit@example.org";
+ const {invite}=await (await post("members",{email},owner)).json();
+ const member=token(await post("member-login",{email,invite,proof:"a".repeat(64)}));
+ assert.equal((await get(member)).status,403);
+ assert.equal((await post("view",{...data,page:"Monitors"},member)).status,204);
+ const result=await (await get(owner)).json();
+ assert.equal(result.metrics.views,2);
+ assert.equal(result.metrics.linkedin,2);
+ assert.equal(result.recent[0].identity,email);
+ assert.equal(result.recent[1].identity,null);
+ assert.equal(result.recent[1].country,"MA");
+ assert(!JSON.stringify(result).includes(data.tab));
+ for(let i=0;i<21;i++) await post("visit",data);
+ assert.equal((await (await get(owner)).json()).metrics.views,21);
+ await db.prepare("INSERT INTO traffic SELECT 1500,unixepoch(),'fixture',NULL,'Home','Other','XX','Mobile'").run();
+ await post("visit",{...data,tab:crypto.randomUUID()});
+ assert.equal((await db.prepare("SELECT max(id) n FROM traffic").first()).n,1500);
+ }finally{await mf.dispose()}
+});

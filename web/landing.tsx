@@ -1,3 +1,4 @@
+import {track} from "./track";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -428,7 +429,10 @@ function Landing() {
           GitHub <ArrowUpRight size={13} />
         </a>
       </footer>
+      <p style={{textAlign:"center",fontSize:12,padding:"0 18px 20px",opacity:.75}}>Anonymous traffic statistics include page, referral channel, device type and approximate country for 30 days. We respect Do Not Track.</p>
     </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<Landing />);
+
+track("Home");

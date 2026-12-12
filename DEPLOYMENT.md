@@ -29,3 +29,5 @@ Phase 3D uses the existing release workflow. It checks the migration ledger, not
 
 ## Accounts release
 The release job checks 0006 schema objects and ledger before publishing. Retain HEADER_KEY. Never roll back to a pre-0006 Worker after enabling users because earlier queries do not isolate workspaces. Use forward fixes. Sign in with the original owner key, choose Users, create an invitation and share the link privately. No email is sent. Revoke unused or expired invites before inviting the same address again.
+
+Migration 0007 is checked against sqlite_master and the migration ledger during release. Keep the Vercel CSP restricted to the exact Pages visit endpoint for cross-origin reporting. Verify the LinkedIn launch URL with utm_source=linkedin, then check Analytics in the owner workspace. No analytics vendor or new credentials required.

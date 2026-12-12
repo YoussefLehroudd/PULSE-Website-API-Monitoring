@@ -19,6 +19,7 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.1",
+    "country-flag-icons": "1.6.20",
     "hono": "^4.13.23",
     "ipaddr.js": "^2.5.0",
     "lucide-react": "^1.88.0",

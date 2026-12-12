@@ -76,3 +76,6 @@ Run npm run build, npm test and npm run e2e with Chromium. The browser suite cov
 
 ## Invite-only multi-user workspaces
 Added registration, member sign-in, owner user management, suspension and restoration, scoped monitoring and in-app notifications. External delivery remains owner-only. Migration 0006 is additive. Verification includes two isolated members, owner regression tests, mocked scheduled outages, denied cross-account access, and a browser registration on a 320px viewport. Release status is tracked in the main branch Verify and release workflow.
+
+### Owner traffic analytics
+Migration 0007 adds traffic and two indexes. The dashboard loads the report on demand at /dashboard#Analytics. Use the LinkedIn link button for tagged launch posts. Counts begin at deployment. Country comes from Cloudflare. Referrer classification, device and country are approximate. No visitor identity is inferred. Session estimates split across origins, sign-in changes and UTC midnight. Anonymous and signed-in events are intentionally separate. A view is a page open or workspace navigation, not a LinkedIn impression or a verified human click.

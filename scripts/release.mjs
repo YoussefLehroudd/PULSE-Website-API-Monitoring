@@ -208,9 +208,10 @@ if(!(await verifyDelivery())){
  await cf(queryPath,"POST",{sql:await readFile("migrations/0005.sql","utf8")});
  if(!(await verifyDelivery()))throw Error("Migration 0005 verification failed");
 }
-const accountSchema=await readFile("migrations/0006.sql","utf8");
+for(const [version,prefix] of [[6,"member"],[7,"traffic"]]){
+const accountSchema=await readFile("migrations/000"+version+".sql","utf8");
 async function verifyAccounts(){
- const names=new Map((await query("SELECT name,sql FROM sqlite_master WHERE type IN ('table','index') AND name GLOB 'member*'")).map(r=>[r.name,r.sql]));
+ const names=new Map((await query("SELECT name,sql FROM sqlite_master WHERE type IN ('table','index') AND name GLOB '"+prefix+"*'")).map(r=>[r.name,r.sql]));
  const normalize=s=>s.trim().replace(/\s+/g," ");
  const parts=[];
  for(const sql of accountSchema.split(";").map(s=>s.trim())){
@@ -226,14 +227,15 @@ async function verifyAccounts(){
  parts.push(!!col);
  }
  }
- parts.push((await query("SELECT version FROM pulse_migrations WHERE version=6")).length===1);
+ parts.push((await query("SELECT version FROM pulse_migrations WHERE version="+version)).length===1);
  if(parts.every(Boolean))return true;
- if(parts.some(Boolean))throw Error("Partial migration 0006");
+ if(parts.some(Boolean))throw Error("Partial migration "+version);
  return false;
 }
 if(!await verifyAccounts()){
  await cf(queryPath,"POST",{sql:accountSchema});
- if(!await verifyAccounts())throw Error("Migration 0006 verification failed");
+ if(!await verifyAccounts())throw Error("Migration verification failed for "+version);
+}
 }
 const secrets = await cf(engine + "/secrets");
 const extraBindings = [];

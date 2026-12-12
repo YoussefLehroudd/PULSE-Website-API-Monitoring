@@ -191,7 +191,7 @@ test("public product tour stays isolated and leads to the secure workspace", asy
   await expect(page.getByText(/Unexpected response content/)).toBeVisible();
   await page.getByRole("button",{name:"Simulate recovery"}).click();
   await expect(page.getByText(/Assertion passed/)).toBeVisible();
-  expect(apiCalls).toEqual([]);
+  expect(apiCalls).toEqual([new URL("/api/visit",page.url()).href]);
   await page.getByRole("link",{name:"Open Dashboard"}).first().click();
   await expect(page.getByLabel("Owner access key")).toBeVisible();
   await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
@@ -234,4 +234,29 @@ test("owner invites a mobile member who registers and signs back in",async({page
  await user.getByRole("button",{name:"Sign in",exact:true}).click();
  await expect(user.getByRole("heading",{name:"Service overview"})).toBeVisible();
  }finally{await user.close()}
+});
+
+test("owner traffic dashboard and LinkedIn attribution",async({browser})=>{
+ const page=await browser.newPage({extraHTTPHeaders:{"CF-Connecting-IP":"192.0.2.41"},userAgent:"Mozilla/5.0 Chrome/133.0 Safari/537.36"});
+ const response=page.waitForResponse(r=>r.url().endsWith("/api/visit"),{timeout:6000});
+ await page.goto("/?utm_source=linkedin&token=private");
+ const hit=await response;
+ expect(hit.status()).toBe(204);
+ expect(hit.request().postData()).not.toContain("private");
+ await page.goto("/dashboard");
+ await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
+ await page.getByRole("button",{name:"Open workspace"}).click();
+ await page.getByTitle("Analytics",{exact:true}).click();
+ await expect(page.locator(".tlog")).toContainText("LinkedIn");
+ await page.getByLabel("Traffic range").selectOption("7");
+ await page.getByLabel("Search visits").fill("guest");
+ await expect(page.locator(".tlog")).toContainText("Guest");
+ await expect(page.locator(".tlog")).toContainText("Morocco");
+ await expect.poll(()=>page.locator(".tlog img").first().evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+ for(const width of [1440,390,320]){
+ await page.setViewportSize({width,height:900});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ if(process.env.PULSE_SCREEN)await page.screenshot({path:"/tmp/traffic"+width+".png",fullPage:true});
+ }
+ await page.close();
 });

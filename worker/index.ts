@@ -1,3 +1,4 @@
+import {traffic,publicTraffic} from "./traffic";
 import { Hono } from "hono";
 import { getCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
@@ -15,6 +16,7 @@ api.use("*", async (c, next) => {
   c.header("X-Content-Type-Options", "nosniff");
   if (
     !["GET", "HEAD"].includes(c.req.method) &&
+    !(c.req.method==="POST" && c.req.path==="/api/visit" && c.req.header("Content-Type")?.split(";")[0]==="text/plain") &&
     (c.req.header("Origin") !== new URL(c.req.url).origin ||
       c.req.header("Content-Type") !== "application/json")
   )
@@ -49,8 +51,10 @@ api.post("/api/login", async (c) => {
     return c.json({ error: "Invalid owner key" }, 401);
   return enter(c);
 });
+api.route("/api",publicTraffic);
 api.route("/api",access);
 api.use("/api/*", authenticated);
+api.route("/api",traffic);
 api.route("/api",admin);
 api.post("/api/logout", async (c) => {
   await c.env.DB.prepare("DELETE FROM sessions WHERE digest=?")

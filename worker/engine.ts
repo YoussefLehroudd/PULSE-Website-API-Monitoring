@@ -233,6 +233,7 @@ export async function tick(
           "DELETE FROM checks WHERE id IN (SELECT id FROM checks WHERE at<? LIMIT 48)",
         )
         .bind(at - 30 * 86400),
+      db.prepare("DELETE FROM traffic WHERE id IN (SELECT id FROM traffic WHERE at<? LIMIT 32)").bind(at-30*86400),
       db.prepare("DELETE FROM hourly WHERE hour<?").bind(at - 2 * 86400),
       db.prepare("DELETE FROM member_events WHERE id IN (SELECT id FROM member_events WHERE at<? LIMIT 48)").bind(at-90*86400),
       db.prepare("DELETE FROM sessions WHERE expires<=?").bind(at),

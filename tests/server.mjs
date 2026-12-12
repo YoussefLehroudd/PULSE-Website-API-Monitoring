@@ -22,6 +22,7 @@ createServer(async (req, res) => {
       const r = await mf.dispatchFetch(url.href, {
         method: req.method,
         headers: req.headers,
+        cf:{country:"MA"},
         body: chunks.length ? Buffer.concat(chunks) : undefined,
       });
       res.writeHead(r.status, Object.fromEntries(r.headers));

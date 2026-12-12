@@ -61,6 +61,7 @@ export const authenticated: MiddlewareHandler<Pulse> = async (c, next) => {
   if (
     row.account !== "owner" &&
     !["GET", "HEAD"].includes(c.req.method) &&
+    c.req.path !== "/api/view" &&
     c.req.path !== "/api/logout"
   ) {
     const day = Math.floor(now() / 86400);

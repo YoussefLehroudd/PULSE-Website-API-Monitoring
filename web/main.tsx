@@ -1,3 +1,6 @@
+import {track} from "./track";
+import {ChartNoAxesColumn} from "lucide-react";
+const Analytics=React.lazy(()=>import("./analytics"));
 import { ServiceHealth } from "./service-health";
 import {
   PanelLeft,
@@ -752,6 +755,7 @@ const nav = [
   ["Notifications", Bell],
   ["Alert Settings", Settings2],
   ["Users", Users],
+  ["Analytics", ChartNoAxesColumn],
 ] as const;
 function currentPage() {
   return (
@@ -844,6 +848,10 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [message]);
+  const isOwner=data?.identity.role==="owner";
+  const pages=nav.filter(([name])=>!["Users","Analytics"].includes(name)||isOwner);
+  const page=!isOwner&&["Users","Analytics"].includes(requested)?"Overview":requested;
+  useEffect(()=>{if(auth===false)track("Sign in");else if(data&&auth)track(page)},[auth,!!data,page]);
   if (auth === false) return <SignIn brand={<Brand/>} done={()=>{history.replaceState(null,"","/dashboard#Overview");location.reload()}}/>;
   if (!data)
     return (
@@ -859,9 +867,7 @@ function App() {
         </section>
       </main>
     );
-  const isOwner=data.identity.role==="owner";
-  const pages=nav.filter(([name])=>name!=="Users"||isOwner);
-  const page=!isOwner&&requested==="Users"?"Overview":requested;
+
   const monitors = data.monitors,
     current = monitors.find((m) => m.id === selected),
     sum = (key: "total" | "passed" | "latency" | "measured") =>
@@ -1295,6 +1301,7 @@ function App() {
           {page === "Maintenance" && <Maintenance data={data} />}
           {page === "Incidents" && <Incidents />}
           {page==="Users"&&isOwner&&<Members/>}
+          {page==="Analytics"&&isOwner&&<React.Suspense fallback={<p>Loading analytics…</p>}><Analytics/></React.Suspense>}
           {page === "Notifications" && <NotificationCenter state={inbox} />}
           {page === "Alert Settings" && <AlertSettings owner={isOwner} state={inbox} />}
           {["Overview", "Monitors"].includes(page) && (

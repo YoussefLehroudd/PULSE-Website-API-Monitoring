@@ -7,6 +7,7 @@ const types = {
   ".js": "application/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 const manifest = {},
   files = [];

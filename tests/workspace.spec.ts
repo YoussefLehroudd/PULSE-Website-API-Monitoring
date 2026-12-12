@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 test("owner creates, checks, pauses and removes an endpoint", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page
     .getByLabel("Owner access key")
     .fill(readFileSync(".pulse/e2e-key", "utf8"));
@@ -40,7 +40,7 @@ test("mobile project organization and maintenance navigation", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page
     .getByLabel("Owner access key")
     .fill(readFileSync(".pulse/e2e-key", "utf8"));
@@ -75,7 +75,7 @@ test("mobile project organization and maintenance navigation", async ({
 });
 
 test("notification inbox and alert preferences",async({page})=>{
- await page.goto("/");
+ await page.goto("/dashboard");
  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
  await page.getByRole("button",{name:"Open workspace"}).click();
  await page.getByRole("button",{name:"Open notification inbox"}).click();
@@ -99,7 +99,7 @@ test("notification inbox and alert preferences",async({page})=>{
 
 for(const width of [1440,390])test("channel settings at "+width+"px",async({page})=>{
  await page.setViewportSize({width,height:900});
- await page.goto("/");
+ await page.goto("/dashboard");
  await page.getByLabel("Owner access key").fill(readFileSync(".pulse/e2e-key","utf8"));
  await page.getByRole("button",{name:"Open workspace"}).click();
  await page.getByTitle("Alert Settings",{exact:true}).click();
@@ -124,7 +124,7 @@ for(const width of [1440,390])test("channel settings at "+width+"px",async({page
 test("workspace navigation, theme and focus across supported viewports", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByLabel("Show key").click();
   await expect(page.getByLabel("Owner access key")).toHaveAttribute("type", "text");
   await page.getByLabel("Hide key").click();

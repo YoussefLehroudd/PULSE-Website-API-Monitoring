@@ -28,7 +28,7 @@ createServer(async (req, res) => {
       res.end(Buffer.from(await r.arrayBuffer()));
       return;
     }
-    const path = url.pathname === "/" ? "/index.html" : url.pathname;
+    const path = ["/", "/dashboard", "/dashboard/"].includes(url.pathname) ? "/index.html" : url.pathname;
     res.setHeader(
       "Content-Type",
       {

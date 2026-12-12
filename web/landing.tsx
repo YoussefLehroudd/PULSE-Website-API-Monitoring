@@ -60,9 +60,12 @@ function Logo() {
     </a>
   );
 }
-function Open({ small = false }: { small?: boolean }) {
+function Open({ small = false, light }: { small?: boolean; light: boolean }) {
   return (
-    <a className={"open " + (small ? "sm" : "")} href="/dashboard">
+    <a
+      className={"open " + (small ? "sm" : "")}
+      href={light ? "/dashboard?theme=light" : "/dashboard?theme=dark"}
+    >
       Open Dashboard <ArrowUpRight size={16} />
     </a>
   );
@@ -322,7 +325,7 @@ function Landing() {
             >
               {light ? <Moon /> : <Sun />}
             </button>
-            <Open small />
+            <Open small light={light} />
             <button
               type="button"
               className="menuBtn"
@@ -352,7 +355,7 @@ function Landing() {
               dashboard.
             </p>
             <div className="heroActions">
-              <Open />
+              <Open light={light} />
               <a href="#features">
                 Explore Features <ArrowDown size={15} />
               </a>
@@ -413,7 +416,7 @@ function Landing() {
               <Activity size={27} />
               <h2>Open your monitoring workspace.</h2>
             </div>
-            <Open />
+            <Open light={light} />
           </section>
         </div>
       </main>

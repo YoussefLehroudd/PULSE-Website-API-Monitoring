@@ -27,7 +27,7 @@ export function Availability({
   return (
     <div className="availability">
       <small>Check availability</small>
-      <div className="segments" role="group" aria-label="Availability by time period">
+      <div className="segments">
         {series.map((b) => {
           const pct = b.total ? (100 * b.passed) / b.total : null;
           const label =

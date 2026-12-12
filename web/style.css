@@ -464,7 +464,7 @@ body:has(dialog[open]) {
   .metrics {
     grid-template-columns: 1fr 1fr;
   }
-  
+
   .canvas {
     padding: 22px 12px;
   }
@@ -821,7 +821,7 @@ dialog::backdrop {background:#080d10b8}
 .brand{color:var(--ink);text-decoration:none;font-weight:780;letter-spacing:.1em}
 .brand:hover{background:none;color:var(--accent)}
 .homeLink{font-size:11px;font-weight:750;letter-spacing:.09em;color:var(--accent);text-decoration:none}
-.shell{transition:grid-template-columns .22s cubic-bezier(.2,.8,.2,1)}
+@media(min-width:801px){.shell{transition:grid-template-columns .22s cubic-bezier(.2,.8,.2,1)}}
 .shell aside{scrollbar-width:thin}
 aside nav a,aside footer button{white-space:nowrap}
 aside footer button{width:100%}
@@ -875,3 +875,8 @@ html:has(dialog[open]){overflow:hidden}
 @media(min-width:801px){.shell:not(.compact){grid-template-columns:222px minmax(0,1fr)}.homeLink{display:none}.shell.compact aside nav a:is(:hover,:focus-visible)::after{position:fixed;left:60px;z-index:10;content:attr(title);padding:6px 9px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 15px #0003}}
 @media(max-width:800px){.metrics article,.noticeSummary article{padding:12px}.homeLink{display:none}aside footer button,aside nav a{min-height:39px}.shell aside{padding-block:14px}.shell aside .brand{margin-bottom:16px}.login section{min-width:0}.serviceLine .monitor{flex-wrap:wrap}.row code{padding:3px}.metrics small{overflow-wrap:anywhere}}
 @media(max-width:480px){.metrics strong{font-size:clamp(16px,5vw,23px)}.metrics article,.noticeSummary article{padding:9px}.noticeSummary strong{font-size:15px}.metrics small{font-size:11px;gap:4px}.metrics small svg{flex:none}.row .grow{overflow-wrap:anywhere}.serviceLine .monitor .grow{min-width:38%}.monitor>.badge{font-size:10px}.filters input{min-width:0}.observation{font-size:11px}.noticeSummary small{overflow-wrap:anywhere}.noticeSettings{padding:10px}.noticeSettings input{max-width:100%}.login section{padding:20px}.login h1{font-size:26px}.login form{grid-template-columns:minmax(0,1fr)}}
+
+.clearChannel{max-width:min(420px,92vw)}
+.clearChannel p{margin:14px 0 20px;line-height:1.6}
+.clearChannel .actions{justify-content:flex-end;margin:0}
+.noticeSettings .online{color:var(--accent)}

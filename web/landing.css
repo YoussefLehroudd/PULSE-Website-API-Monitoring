@@ -874,3 +874,16 @@ h2 {
     scale: 1;
   }
 }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
+    .instrument {
+      animation: drift linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+    @keyframes drift {
+      to { transform: translateY(40px); opacity: .35; }
+    }
+  }
+}

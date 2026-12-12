@@ -116,8 +116,12 @@ for(const width of [1440,390])test("channel settings at "+width+"px",async({page
  await expect(form.getByLabel("Enabled")).toBeChecked();
  await expect(form.getByLabel("New API key")).toHaveValue("");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- page.once("dialog",d=>d.accept());
+
  await form.getByRole("button",{name:"Clear credentials"}).click();
+ const confirmation=page.getByRole("dialog",{name:"Clear channel credentials"});
+ await expect(confirmation).toBeVisible();
+ await expect(page.locator("body")).toHaveCSS("overflow","hidden");
+ await confirmation.getByRole("button",{name:"Remove credentials"}).click();
  await expect(form.getByText("Not configured")).toBeVisible();
 });
 
